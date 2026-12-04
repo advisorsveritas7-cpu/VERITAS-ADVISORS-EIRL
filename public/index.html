@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f3d5e">
+<title>Formatos HSE – Envío de obra</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Formatos HSE">
+<meta name="mobile-web-app-capable" content="yes">
+<style>
+  :root { --azul:#0f3d5e; --azul2:#1d5b86; --verde:#1f8a4c; --rojo:#c0392b; --gris:#f2f4f7; --borde:#d9dee5; --texto:#1c2430; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--gris); color:var(--texto); font-size:16px; }
+  header { background:var(--azul); color:#fff; padding:14px 16px; display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:5; }
+  header h1 { font-size:17px; margin:0; font-weight:600; }
+  header small { display:block; opacity:.8; font-size:13px; font-weight:400; }
+  header button { background:transparent; border:1px solid rgba(255,255,255,.5); color:#fff; border-radius:8px; padding:6px 10px; font-size:13px; }
+  main { max-width:520px; margin:0 auto; padding:16px; }
+  .card { background:#fff; border:1px solid var(--borde); border-radius:12px; padding:16px; margin-bottom:14px; }
+  label { display:block; font-size:14px; font-weight:600; margin:12px 0 6px; }
+  select, input, textarea { width:100%; font:inherit; padding:12px; border:1px solid var(--borde); border-radius:10px; background:#fff; }
+  textarea { min-height:60px; resize:vertical; }
+  .btn { display:block; width:100%; padding:14px; border:0; border-radius:10px; font:inherit; font-weight:600; background:var(--azul2); color:#fff; margin-top:14px; }
+  .btn:disabled { opacity:.5; }
+  .btn.verde { background:var(--verde); }
+  .formatos { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .fmt { border:2px solid var(--borde); background:#fff; border-radius:12px; padding:12px 10px; text-align:left; font:inherit; min-height:74px; position:relative; }
+  .fmt b { display:block; font-size:15px; }
+  .fmt span { font-size:12px; color:#667; }
+  .fmt.sel { border-color:var(--azul2); background:#eaf3fb; }
+  .fmt.ok span { color:var(--verde); font-weight:600; }
+  .fmt.falta span { color:var(--rojo); font-weight:600; }
+  .fotos { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:10px; }
+  .fotos div { position:relative; aspect-ratio:3/4; background:#eee; border-radius:8px; overflow:hidden; }
+  .fotos img { width:100%; height:100%; object-fit:cover; }
+  .fotos button { position:absolute; top:4px; right:4px; width:26px; height:26px; border-radius:50%; border:0; background:rgba(0,0,0,.6); color:#fff; font-size:15px; line-height:1; }
+  .camara { display:flex; gap:10px; }
+  .camara label { flex:1; margin:0; text-align:center; padding:14px 8px; border:2px dashed var(--azul2); border-radius:10px; color:var(--azul2); font-weight:600; background:#f6fafd; }
+  .camara input { display:none; }
+  .msg { padding:12px; border-radius:10px; margin-top:12px; font-size:14px; display:none; }
+  .msg.ok { display:block; background:#e6f5ec; color:#14623a; }
+  .msg.err { display:block; background:#fdecea; color:#8e2a1f; }
+  .avance { font-size:14px; color:#556; margin:0 0 10px; }
+  .hint { font-size:13px; color:#667; margin-top:6px; }
+  .oculto { display:none; }
+  #instalar { background:#e8f1f8; border:1px solid #b9d3e8; border-radius:12px; padding:12px 14px; margin-bottom:14px; display:flex; gap:12px; align-items:center; font-size:14px; }
+  #instalar img { width:44px; height:44px; border-radius:10px; }
+  #instalar button { margin-left:auto; background:var(--azul2); color:#fff; border:0; border-radius:8px; padding:9px 12px; font:inherit; font-weight:600; white-space:nowrap; }
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Formatos HSE</h1><small id="subtitulo">Envío diario de obra</small></div>
+  <button id="salir" class="oculto">Cambiar obra</button>
+</header>
+<main>
+  <div id="instalar" class="oculto">
+    <img src="/icons/icon-192.png" alt="">
+    <div id="instTexto"><b>Instale la app</b><br>Quedará con ícono en su celular.</div>
+    <button id="instBtn">Instalar</button>
+  </div>
+  <!-- Ingreso -->
+  <section id="vLogin" class="card oculto">
+    <label for="obra">Obra</label>
+    <select id="obra"></select>
+    <label for="pin">PIN de la obra</label>
+    <input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="••••">
+    <button class="btn" id="entrar">Ingresar</button>
+    <div class="msg" id="msgLogin"></div>
+  </section>
+
+  <!-- Envío -->
+  <section id="vEnvio" class="oculto">
+    <div class="card">
+      <p class="avance" id="avance"></p>
+      <div style="display:flex; gap:10px">
+        <div style="flex:1"><label for="fecha" style="margin-top:0">Fecha</label><input id="fecha" type="date"></div>
+        <div style="flex:1.3"><label for="quien" style="margin-top:0">Quién envía</label><input id="quien" placeholder="Nombre del capataz"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <label style="margin-top:0">1. Elija el formato</label>
+      <div class="formatos" id="formatos"></div>
+    </div>
+
+    <div class="card">
+      <label style="margin-top:0">2. Tome las fotos</label>
+      <div class="camara">
+        <label>📷 Cámara<input id="inCam" type="file" accept="image/*" capture="environment"></label>
+        <label>🖼️ Galería<input id="inGal" type="file" accept="image/*" multiple></label>
+      </div>
+      <p class="hint">Foto completa del formato, legible, con firmas visibles. Puede agregar varias hojas.</p>
+      <div class="fotos" id="fotos"></div>
+      <label for="obs">Observación (opcional)</label>
+      <textarea id="obs" placeholder="Ej.: faltan 2 firmas, se completan mañana"></textarea>
+      <button class="btn verde" id="enviar" disabled>Enviar</button>
+      <div class="msg" id="msgEnvio"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+  del(k) { try { localStorage.removeItem(k); } catch {} }
+};
+let config = null, token = store.get('hse_token'), obraNombre = store.get('hse_obra_nombre');
+let formatoSel = null, fotos = [], enviados = {};
+
+function msg(el, texto, tipo) { el.textContent = texto; el.className = 'msg ' + (tipo || ''); }
+
+async function api(url, opts = {}) {
+  opts.headers = Object.assign({}, opts.headers, token ? { 'x-obra-token': token } : {});
+  const r = await fetch(url, opts);
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401 && url.startsWith('/api/obra/') && url !== '/api/obra/login') { salir(); }
+  if (!r.ok) throw new Error(d.error || 'Error de conexión');
+  return d;
+}
+
+async function iniciar() {
+  config = await api('/api/config');
+  $('obra').innerHTML = '<option value="">— Seleccione —</option>' + config.obras.map(o => `<option value="${o.id}">${esc(o.nombre)}</option>`).join('');
+  $('quien').value = store.get('hse_quien') || '';
+  token ? mostrarEnvio() : mostrarLogin();
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c])); }
+
+function mostrarLogin() {
+  $('vLogin').classList.remove('oculto'); $('vEnvio').classList.add('oculto'); $('salir').classList.add('oculto');
+  $('subtitulo').textContent = 'Envío diario de obra';
+}
+function salir() { token = null; store.del('hse_token'); store.del('hse_obra_nombre'); mostrarLogin(); }
+
+$('entrar').onclick = async () => {
+  try {
+    const d = await api('/api/obra/login', { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ obraId: $('obra').value, pin: $('pin').value }) });
+    token = d.token; obraNombre = d.obra.nombre;
+    store.set('hse_token', token); store.set('hse_obra_nombre', obraNombre);
+    $('pin').value = ''; msg($('msgLogin'), '');
+    mostrarEnvio();
+  } catch (e) { msg($('msgLogin'), e.message, 'err'); }
+};
+$('salir').onclick = () => { if (confirm('¿Salir de esta obra?')) salir(); };
+
+async function mostrarEnvio() {
+  $('vLogin').classList.add('oculto'); $('vEnvio').classList.remove('oculto'); $('salir').classList.remove('oculto');
+  $('subtitulo').textContent = obraNombre || '';
+  if (!$('fecha').value) $('fecha').value = config.hoy;
+  $('fecha').max = config.hoy;
+  await cargarAvance();
+}
+
+async function cargarAvance() {
+  try {
+    const d = await api('/api/obra/hoy?fecha=' + $('fecha').value);
+    enviados = {}; d.enviados.forEach(e => enviados[e.formato_id] = e.fotos);
+  } catch (e) { enviados = {}; }
+  pintarFormatos();
+}
+$('fecha').onchange = cargarAvance;
+$('quien').onchange = () => store.set('hse_quien', $('quien').value.trim());
+
+function pintarFormatos() {
+  const oblig = config.formatos.filter(f => f.obligatorio);
+  const listos = oblig.filter(f => enviados[f.id]).length;
+  $('avance').innerHTML = `Obligatorios del día: <b>${listos} de ${oblig.length}</b>` + (listos === oblig.length && oblig.length ? ' ✅' : '');
+  $('formatos').innerHTML = config.formatos.map(f => {
+    const n = enviados[f.id];
+    const cls = ['fmt', formatoSel === f.id ? 'sel' : '', n ? 'ok' : (f.obligatorio ? 'falta' : '')].join(' ');
+    const est = n ? `✓ Enviado (${n} foto${n > 1 ? 's' : ''})` : (f.obligatorio ? 'Obligatorio – pendiente' : 'Opcional');
+    return `<button class="${cls}" data-id="${f.id}"><b>${esc(f.nombre)}</b><span>${est}</span></button>`;
+  }).join('');
+  document.querySelectorAll('.fmt').forEach(b => b.onclick = () => { formatoSel = Number(b.dataset.id); pintarFormatos(); validar(); });
+}
+
+// Reduce cada foto a máx. 1800 px para ahorrar datos móviles
+function comprimir(file) {
+  return new Promise((resolve) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const max = 1800, k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      c.toBlob(b => resolve(b || file), 'image/jpeg', 0.8);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
+    img.src = url;
+  });
+}
+async function agregar(input) {
+  for (const f of input.files) {
+    if (fotos.length >= 20) break;
+    const blob = await comprimir(f);
+    fotos.push({ blob, url: URL.createObjectURL(blob) });
+  }
+  input.value = '';
+  pintarFotos(); validar();
+}
+$('inCam').onchange = (e) => agregar(e.target);
+$('inGal').onchange = (e) => agregar(e.target);
+
+function pintarFotos() {
+  $('fotos').innerHTML = fotos.map((f, i) => `<div><img src="${f.url}" alt="Foto ${i + 1}"><button data-i="${i}" aria-label="Quitar">×</button></div>`).join('');
+  document.querySelectorAll('#fotos button').forEach(b => b.onclick = () => {
+    const i = Number(b.dataset.i); URL.revokeObjectURL(fotos[i].url); fotos.splice(i, 1); pintarFotos(); validar();
+  });
+}
+function validar() { $('enviar').disabled = !(formatoSel && fotos.length); }
+
+$('enviar').onclick = async () => {
+  if (!$('quien').value.trim()) { msg($('msgEnvio'), 'Escriba quién envía.', 'err'); $('quien').focus(); return; }
+  const fd = new FormData();
+  fd.append('formatoId', formatoSel);
+  fd.append('fecha', $('fecha').value);
+  fd.append('enviadoPor', $('quien').value.trim());
+  fd.append('observacion', $('obs').value.trim());
+  fotos.forEach((f, i) => fd.append('fotos', f.blob, `foto${i + 1}.jpg`));
+  $('enviar').disabled = true; $('enviar').textContent = 'Enviando…';
+  try {
+    const d = await api('/api/obra/subir', { method:'POST', body: fd });
+    const nombre = config.formatos.find(f => f.id === formatoSel).nombre;
+    msg($('msgEnvio'), `✅ ${nombre}: ${d.fotos} foto(s) recibida(s).`, 'ok');
+    fotos.forEach(f => URL.revokeObjectURL(f.url)); fotos = []; formatoSel = null; $('obs').value = '';
+    pintarFotos(); await cargarAvance();
+  } catch (e) {
+    msg($('msgEnvio'), '❌ No se pudo enviar: ' + e.message + '. Revise la señal e intente de nuevo; las fotos siguen aquí.', 'err');
+  } finally { $('enviar').textContent = 'Enviar'; validar(); }
+};
+
+// ---------- Instalación como app ----------
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+const instalada = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+let promptInstalar = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault(); promptInstalar = e;
+  if (!instalada) $('instalar').classList.remove('oculto');
+});
+$('instBtn').onclick = async () => {
+  if (promptInstalar) { promptInstalar.prompt(); await promptInstalar.userChoice; promptInstalar = null; $('instalar').classList.add('oculto'); }
+  else $('instalar').classList.add('oculto');
+};
+window.addEventListener('appinstalled', () => $('instalar').classList.add('oculto'));
+if (!instalada && /iphone|ipad|ipod/i.test(navigator.userAgent)) {
+  $('instTexto').innerHTML = '<b>Instale la app</b><br>Toque <b>Compartir ⬆️</b> y luego <b>"Agregar a inicio"</b>.';
+  $('instBtn').textContent = 'Entendido';
+  $('instalar').classList.remove('oculto');
+}
+
+iniciar().catch(e => { document.querySelector('main').innerHTML = '<div class="card">No se pudo conectar con el servidor. Intente de nuevo.</div>'; });
+</script>
+</body>
+</html>

@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Formatos HSE – Panel de control</title>
+<style>
+  :root { --azul:#0f3d5e; --azul2:#1d5b86; --verde:#1f8a4c; --verdeC:#e6f5ec; --rojo:#c0392b; --rojoC:#fdecea; --ambar:#b7791f; --ambarC:#fdf6e3; --gris:#f2f4f7; --borde:#d9dee5; --texto:#1c2430; --suave:#667085; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--gris); color:var(--texto); font-size:14px; }
+  header { background:var(--azul); color:#fff; padding:12px 20px; display:flex; align-items:center; gap:20px; flex-wrap:wrap; }
+  header h1 { font-size:17px; margin:0; font-weight:600; }
+  nav { display:flex; gap:4px; flex-wrap:wrap; }
+  nav button { background:transparent; color:#cfe0ee; border:0; padding:8px 12px; border-radius:8px; font:inherit; cursor:pointer; }
+  nav button.act { background:rgba(255,255,255,.15); color:#fff; font-weight:600; }
+  header .der { margin-left:auto; }
+  header .der button { background:transparent; border:1px solid rgba(255,255,255,.4); color:#fff; padding:6px 10px; border-radius:8px; cursor:pointer; font:inherit; }
+  main { padding:20px; max-width:1300px; margin:0 auto; }
+  .card { background:#fff; border:1px solid var(--borde); border-radius:12px; padding:16px; margin-bottom:16px; }
+  .barra { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:14px; }
+  .barra h2 { margin:0 auto 0 0; font-size:18px; }
+  input, select { font:inherit; padding:8px 10px; border:1px solid var(--borde); border-radius:8px; background:#fff; }
+  .btn { font:inherit; padding:8px 12px; border-radius:8px; border:1px solid var(--borde); background:#fff; cursor:pointer; color:var(--texto); text-decoration:none; display:inline-block; }
+  .btn.pri { background:var(--azul2); border-color:var(--azul2); color:#fff; }
+  .btn.wa { background:#25d366; border-color:#25d366; color:#fff; }
+  .btn.peq { padding:4px 8px; font-size:12px; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin-bottom:16px; }
+  .kpi { background:#fff; border:1px solid var(--borde); border-radius:12px; padding:14px 16px; }
+  .kpi b { display:block; font-size:26px; margin-top:4px; }
+  .kpi span { color:var(--suave); font-size:13px; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { padding:8px 10px; border-bottom:1px solid #eef0f3; text-align:left; vertical-align:middle; }
+  th { font-size:12px; color:var(--suave); font-weight:600; background:#fafbfc; position:sticky; top:0; }
+  td.c, th.c { text-align:center; }
+  .tabla { overflow:auto; max-height:70vh; }
+  .chip { display:inline-block; min-width:34px; padding:3px 8px; border-radius:20px; font-size:12px; font-weight:600; text-align:center; }
+  .chip.ok { background:var(--verdeC); color:var(--verde); }
+  .chip.no { background:var(--rojoC); color:var(--rojo); }
+  .chip.opc { background:#f2f4f7; color:#98a2b3; }
+  .chip.parcial { background:var(--ambarC); color:var(--ambar); }
+  .chip.click { cursor:pointer; }
+  .estado { font-weight:600; font-size:13px; }
+  .estado.ok { color:var(--verde); } .estado.no { color:var(--rojo); }
+  .muted { color:var(--suave); font-size:12px; }
+  .envio { display:flex; gap:14px; padding:12px 0; border-bottom:1px solid #eef0f3; flex-wrap:wrap; }
+  .envio .info { min-width:220px; flex:1; }
+  .thumbs { display:flex; gap:6px; flex-wrap:wrap; }
+  .thumbs img { width:72px; height:96px; object-fit:cover; border-radius:6px; border:1px solid var(--borde); cursor:zoom-in; }
+  #visor { position:fixed; inset:0; background:rgba(0,0,0,.88); display:none; align-items:center; justify-content:center; z-index:50; flex-direction:column; }
+  #visor img { max-width:94vw; max-height:86vh; }
+  #visor .ctl { margin-top:10px; display:flex; gap:10px; }
+  #visor .ctl button, #visor .ctl a { background:#fff; border:0; padding:8px 14px; border-radius:8px; cursor:pointer; font:inherit; color:#111; text-decoration:none; }
+  .login { max-width:360px; margin:80px auto; }
+  .login input { width:100%; margin:10px 0; padding:12px; }
+  .err { color:var(--rojo); font-size:13px; min-height:18px; }
+  .oculto { display:none !important; }
+  .form-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:10px; align-items:end; }
+  .form-grid label { font-size:12px; color:var(--suave); display:block; margin-bottom:4px; }
+  .form-grid input, .form-grid select { width:100%; }
+  .hist td { padding:6px 4px; }
+  .cuadro { width:26px; height:26px; border-radius:6px; display:inline-block; }
+  .ley { display:flex; gap:14px; flex-wrap:wrap; margin-top:10px; color:var(--suave); font-size:12px; align-items:center; }
+  .ley i { width:14px; height:14px; border-radius:4px; display:inline-block; vertical-align:middle; margin-right:4px; }
+</style>
+</head>
+<body>
+<div id="vLogin" class="card login oculto">
+  <h2 style="margin-top:0">Panel de control HSE</h2>
+  <input id="pass" type="password" placeholder="Contraseña de administrador">
+  <button class="btn pri" id="entrar" style="width:100%">Ingresar</button>
+  <p class="err" id="errLogin"></p>
+</div>
+
+<div id="app" class="oculto">
+<header>
+  <h1>Formatos HSE</h1>
+  <nav>
+    <button data-v="hoy" class="act">Control del día</button>
+    <button data-v="envios">Fotos recibidas</button>
+    <button data-v="hist">Historial</button>
+    <button data-v="obras">Obras</button>
+    <button data-v="formatos">Formatos</button>
+  </nav>
+  <div class="der"><button id="salir">Salir</button></div>
+</header>
+<main>
+  <!-- CONTROL DEL DÍA -->
+  <section id="v-hoy">
+    <div class="barra">
+      <h2>Control del día</h2>
+      <input type="date" id="fecha">
+      <button class="btn" id="recargar">Actualizar</button>
+      <a class="btn pri" id="zipDia">Descargar ZIP del día</a>
+      <button class="btn" id="driveDia">Marcar todo como subido al Drive</button>
+    </div>
+    <div class="kpis" id="kpis"></div>
+    <div class="card tabla" style="padding:0"><table id="matriz"></table></div>
+    <p class="muted">Haga clic en un número para ver esas fotos. "Avisar" abre WhatsApp con el mensaje de lo que falta, listo para enviar al capataz.</p>
+  </section>
+
+  <!-- FOTOS RECIBIDAS -->
+  <section id="v-envios" class="oculto">
+    <div class="barra">
+      <h2>Fotos recibidas</h2>
+      <input type="date" id="fechaE">
+      <select id="filtroObra"><option value="">Todas las obras</option></select>
+      <select id="filtroFmt"><option value="">Todos los formatos</option></select>
+      <select id="filtroDrive"><option value="">Todo</option><option value="0">Pendiente de subir al Drive</option><option value="1">Ya en el Drive</option></select>
+    </div>
+    <div class="card" id="listaEnvios"></div>
+  </section>
+
+  <!-- HISTORIAL -->
+  <section id="v-hist" class="oculto">
+    <div class="barra">
+      <h2>Historial de cumplimiento</h2>
+      <select id="dias"><option value="7">Últimos 7 días</option><option value="14">Últimos 14 días</option><option value="31">Últimos 31 días</option></select>
+    </div>
+    <div class="card tabla"><table class="hist" id="tablaHist"></table>
+      <div class="ley"><span><i style="background:#1f8a4c"></i>Todos los obligatorios</span><span><i style="background:#e9b949"></i>Incompleto</span><span><i style="background:#e5675a"></i>Nada enviado</span><span>Número = obligatorios enviados</span></div>
+    </div>
+  </section>
+
+  <!-- OBRAS -->
+  <section id="v-obras" class="oculto">
+    <div class="barra"><h2>Obras</h2></div>
+    <div class="card">
+      <div class="form-grid">
+        <input type="hidden" id="oId">
+        <div><label>Nombre de la obra</label><input id="oNombre"></div>
+        <div><label>PIN (4 a 8 dígitos)</label><input id="oPin" inputmode="numeric"></div>
+        <div><label>Capataz</label><input id="oCap"></div>
+        <div><label>Celular (para WhatsApp)</label><input id="oTel" placeholder="9XXXXXXXX"></div>
+        <div><label>Estado</label><select id="oAct"><option value="1">Activa</option><option value="0">Cerrada</option></select></div>
+        <div style="display:flex; gap:6px"><button class="btn pri" id="oGuardar">Guardar</button><button class="btn" id="oNuevo">Limpiar</button></div>
+      </div>
+      <p class="err" id="oErr"></p>
+    </div>
+    <div class="card tabla" style="padding:0"><table id="tablaObras"></table></div>
+  </section>
+
+  <!-- FORMATOS -->
+  <section id="v-formatos" class="oculto">
+    <div class="barra"><h2>Tipos de formato</h2></div>
+    <div class="card">
+      <div class="form-grid">
+        <input type="hidden" id="fId">
+        <div><label>Nombre</label><input id="fNombre"></div>
+        <div><label>¿Obligatorio cada día?</label><select id="fObl"><option value="1">Sí, diario</option><option value="0">No, solo cuando aplica</option></select></div>
+        <div style="display:flex; gap:6px"><button class="btn pri" id="fGuardar">Guardar</button><button class="btn" id="fNuevo">Limpiar</button></div>
+      </div>
+    </div>
+    <div class="card tabla" style="padding:0"><table id="tablaFmt"></table></div>
+  </section>
+</main>
+</div>
+
+<div id="visor"><img id="visorImg" alt="Foto del formato"><div class="ctl"><button id="vPrev">◀</button><a id="vDesc" download>Descargar</a><button id="vCerrar">Cerrar</button><button id="vNext">▶</button></div></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+let datos = null, hoy = null, visorLista = [], visorI = 0;
+
+async function api(url, opts = {}) {
+  if (opts.json) { opts.body = JSON.stringify(opts.json); opts.headers = { 'Content-Type':'application/json' }; opts.method = opts.method || 'POST'; }
+  const r = await fetch(url, opts);
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401 && url !== '/api/admin/login') { mostrarLogin(); throw new Error('Sesión vencida'); }
+  if (!r.ok) throw new Error(d.error || 'Error');
+  return d;
+}
+function mostrarLogin() { $('vLogin').classList.remove('oculto'); $('app').classList.add('oculto'); }
+
+$('entrar').onclick = async () => {
+  try { await api('/api/admin/login', { json:{ password: $('pass').value } }); $('pass').value=''; arrancar(); }
+  catch (e) { $('errLogin').textContent = e.message; }
+};
+$('pass').onkeydown = (e) => { if (e.key === 'Enter') $('entrar').click(); };
+$('salir').onclick = async () => { await fetch('/api/admin/logout', { method:'POST' }); mostrarLogin(); };
+
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => ver(b.dataset.v));
+function ver(v) {
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('act', b.dataset.v === v));
+  ['hoy','envios','hist','obras','formatos'].forEach(x => $('v-' + x).classList.toggle('oculto', x !== v));
+  if (v === 'hoy') cargarDia();
+  if (v === 'envios') { $('fechaE').value = $('fecha').value; cargarDia().then(pintarEnvios); }
+  if (v === 'hist') cargarHist();
+  if (v === 'obras') cargarObras();
+  if (v === 'formatos') cargarFormatos();
+}
+
+async function arrancar() {
+  const cfg = await fetch('/api/config').then(r => r.json());
+  hoy = cfg.hoy;
+  if (!$('fecha').value) $('fecha').value = hoy;
+  try { await cargarDia(); } catch { return; }
+  $('vLogin').classList.add('oculto'); $('app').classList.remove('oculto');
+}
+
+// ---------- CONTROL DEL DÍA ----------
+async function cargarDia(fecha) {
+  datos = await api('/api/admin/resumen?fecha=' + (fecha || $('fecha').value));
+  pintarDia();
+  return datos;
+}
+$('fecha').onchange = () => cargarDia();
+$('recargar').onclick = () => cargarDia();
+
+function celda(obraId, fmtId) {
+  return datos.envios.filter(e => e.obra_id === obraId && e.formato_id === fmtId);
+}
+function faltantes(obra) {
+  return datos.formatos.filter(f => f.obligatorio && !celda(obra.id, f.id).length);
+}
+function telWa(t) {
+  const d = String(t || '').replace(/\D/g, '');
+  if (!d) return '';
+  return d.length === 9 ? '51' + d : d;
+}
+function fechaTxt(f) { const [a,m,d] = f.split('-'); return `${d}/${m}/${a}`; }
+
+function pintarDia() {
+  const { obras, formatos, envios, fecha } = datos;
+  $('zipDia').href = '/api/admin/zip?fecha=' + fecha;
+  const oblig = formatos.filter(f => f.obligatorio);
+  const completas = obras.filter(o => !faltantes(o).length).length;
+  const sinNada = obras.filter(o => !envios.some(e => e.obra_id === o.id)).length;
+  const totalFotos = envios.reduce((s, e) => s + e.nfotos, 0);
+  const pendDrive = envios.filter(e => !e.en_drive).length;
+  $('kpis').innerHTML = `
+    <div class="kpi"><span>Obras al día</span><b style="color:var(--verde)">${completas} / ${obras.length}</b></div>
+    <div class="kpi"><span>Obras sin ningún envío</span><b style="color:${sinNada ? 'var(--rojo)' : 'inherit'}">${sinNada}</b></div>
+    <div class="kpi"><span>Fotos recibidas</span><b>${totalFotos}</b></div>
+    <div class="kpi"><span>Envíos pendientes de subir al Drive</span><b style="color:${pendDrive ? 'var(--ambar)' : 'inherit'}">${pendDrive}</b></div>`;
+
+  let h = `<thead><tr><th>Obra</th>${formatos.map(f => `<th class="c">${esc(f.nombre)}${f.obligatorio ? ' *' : ''}</th>`).join('')}<th>Estado</th><th></th></tr></thead><tbody>`;
+  obras.forEach(o => {
+    const falta = faltantes(o);
+    h += `<tr><td><b>${esc(o.nombre)}</b><div class="muted">${esc(o.capataz || '')}</div></td>`;
+    formatos.forEach(f => {
+      const c = celda(o.id, f.id);
+      const n = c.reduce((s, e) => s + e.nfotos, 0);
+      if (n) {
+        const drive = c.every(e => e.en_drive);
+        h += `<td class="c"><span class="chip ok click" data-o="${o.id}" data-f="${f.id}" title="${drive ? 'Ya en el Drive' : 'Pendiente de subir al Drive'}">${n}${drive ? ' ☁' : ''}</span></td>`;
+      } else h += `<td class="c"><span class="chip ${f.obligatorio ? 'no' : 'opc'}">${f.obligatorio ? '✗' : '–'}</span></td>`;
+    });
+    const tel = telWa(o.telefono);
+    const texto = `Buen día ${o.capataz || ''}. Obra ${o.nombre}: al ${fechaTxt(fecha)} falta enviar la foto de: ${falta.map(f => f.nombre).join(', ')}. Por favor súbanla hoy al sistema. Gracias.`;
+    const avisar = falta.length ? (tel ? `<a class="btn wa peq" target="_blank" rel="noopener" href="https://wa.me/${tel}?text=${encodeURIComponent(texto)}">Avisar</a>` : `<button class="btn peq" data-copiar="${esc(texto)}">Copiar aviso</button>`) : '';
+    const tieneFotos = envios.some(e => e.obra_id === o.id);
+    h += `<td>${falta.length ? `<span class="estado no">Falta ${falta.length}</span>` : `<span class="estado ok">Completo</span>`}</td>
+      <td style="white-space:nowrap">${avisar} ${tieneFotos ? `<a class="btn peq" href="/api/admin/zip?fecha=${fecha}&obra=${o.id}">ZIP</a>` : ''}</td></tr>`;
+  });
+  h += '</tbody>';
+  if (!obras.length) h = '<tr><td style="padding:20px">Aún no hay obras. Regístrelas en la pestaña "Obras".</td></tr>';
+  $('matriz').innerHTML = h;
+  $('matriz').querySelectorAll('.chip.click').forEach(c => c.onclick = () => {
+    const fotos = datos.envios.filter(e => e.obra_id == c.dataset.o && e.formato_id == c.dataset.f).flatMap(e => datos.fotos.filter(f => f.envio_id === e.id));
+    abrirVisor(fotos.map(f => f.id), 0);
+  });
+  $('matriz').querySelectorAll('[data-copiar]').forEach(b => b.onclick = async () => {
+    try { await navigator.clipboard.writeText(b.dataset.copiar); b.textContent = 'Copiado'; } catch { prompt('Copie el aviso:', b.dataset.copiar); }
+  });
+  llenarFiltros();
+}
+
+$('driveDia').onclick = async () => {
+  if (!confirm('¿Marcar todos los envíos de este día como subidos al Drive de ALFACO?')) return;
+  await api('/api/admin/drive-dia', { json:{ fecha: datos.fecha } }); cargarDia();
+};
+
+// ---------- FOTOS RECIBIDAS ----------
+function llenarFiltros() {
+  const o = $('filtroObra').value, f = $('filtroFmt').value;
+  $('filtroObra').innerHTML = '<option value="">Todas las obras</option>' + datos.obras.map(x => `<option value="${x.id}">${esc(x.nombre)}</option>`).join('');
+  $('filtroFmt').innerHTML = '<option value="">Todos los formatos</option>' + datos.formatos.map(x => `<option value="${x.id}">${esc(x.nombre)}</option>`).join('');
+  $('filtroObra').value = o; $('filtroFmt').value = f;
+}
+['filtroObra','filtroFmt','filtroDrive'].forEach(id => $(id).onchange = pintarEnvios);
+$('fechaE').onchange = async () => { $('fecha').value = $('fechaE').value; await cargarDia(); pintarEnvios(); };
+
+function pintarEnvios() {
+  const o = $('filtroObra').value, f = $('filtroFmt').value, d = $('filtroDrive').value;
+  const lista = datos.envios.filter(e => (!o || e.obra_id == o) && (!f || e.formato_id == f) && (d === '' || e.en_drive == d));
+  if (!lista.length) { $('listaEnvios').innerHTML = '<p class="muted">No hay envíos con ese filtro.</p>'; return; }
+  $('listaEnvios').innerHTML = lista.map(e => {
+    const fotos = datos.fotos.filter(x => x.envio_id === e.id);
+    return `<div class="envio">
+      <div class="info"><b>${esc(e.obra)}</b> · ${esc(e.formato)}<div class="muted">Enviado por ${esc(e.enviado_por || '—')} · ${esc(e.creado.slice(11, 16))} h</div>
+        ${e.observacion ? `<div style="margin-top:4px">📝 ${esc(e.observacion)}</div>` : ''}
+        <div style="margin-top:8px; display:flex; gap:6px; align-items:center">
+          <label style="font-size:13px"><input type="checkbox" data-drive="${e.id}" ${e.en_drive ? 'checked' : ''}> Subido al Drive</label>
+          <button class="btn peq" data-borrar="${e.id}">Eliminar</button>
+        </div></div>
+      <div class="thumbs">${fotos.map(x => `<img loading="lazy" src="/api/admin/foto/${x.id}" data-id="${x.id}" data-g="${fotos.map(y => y.id).join(',')}">`).join('')}</div>
+    </div>`;
+  }).join('');
+  $('listaEnvios').querySelectorAll('img').forEach(img => img.onclick = () => {
+    const ids = img.dataset.g.split(',').map(Number); abrirVisor(ids, ids.indexOf(Number(img.dataset.id)));
+  });
+  $('listaEnvios').querySelectorAll('[data-drive]').forEach(c => c.onchange = async () => {
+    await api(`/api/admin/envio/${c.dataset.drive}/drive`, { json:{ valor: c.checked } });
+    const e = datos.envios.find(x => x.id == c.dataset.drive); e.en_drive = c.checked ? 1 : 0;
+  });
+  $('listaEnvios').querySelectorAll('[data-borrar]').forEach(b => b.onclick = async () => {
+    if (!confirm('¿Eliminar este envío y sus fotos? No se puede deshacer.')) return;
+    await api('/api/admin/envio/' + b.dataset.borrar, { method:'DELETE' }); await cargarDia(); pintarEnvios();
+  });
+}
+
+// ---------- VISOR ----------
+function abrirVisor(ids, i) { if (!ids.length) return; visorLista = ids; visorI = i; mostrarFoto(); $('visor').style.display = 'flex'; }
+function mostrarFoto() { const u = '/api/admin/foto/' + visorLista[visorI]; $('visorImg').src = u; $('vDesc').href = u; }
+$('vCerrar').onclick = () => $('visor').style.display = 'none';
+$('vPrev').onclick = () => { visorI = (visorI - 1 + visorLista.length) % visorLista.length; mostrarFoto(); };
+$('vNext').onclick = () => { visorI = (visorI + 1) % visorLista.length; mostrarFoto(); };
+$('visor').onclick = (e) => { if (e.target.id === 'visor') $('visor').style.display = 'none'; };
+document.onkeydown = (e) => {
+  if ($('visor').style.display !== 'flex') return;
+  if (e.key === 'Escape') $('vCerrar').click(); if (e.key === 'ArrowLeft') $('vPrev').click(); if (e.key === 'ArrowRight') $('vNext').click();
+};
+
+// ---------- HISTORIAL ----------
+$('dias').onchange = cargarHist;
+async function cargarHist() {
+  const d = await api('/api/admin/historial?dias=' + $('dias').value);
+  const dn = ['Do','Lu','Ma','Mi','Ju','Vi','Sa'];
+  let h = `<thead><tr><th>Obra</th>${d.fechas.map(f => { const x = new Date(f + 'T12:00:00Z'); return `<th class="c">${dn[x.getUTCDay()]}<br>${f.slice(8)}</th>`; }).join('')}<th class="c">Cumplimiento</th></tr></thead><tbody>`;
+  d.obras.forEach(o => {
+    const completos = o.dias.filter(x => d.obligatorios && x.cumplidos === d.obligatorios).length;
+    h += `<tr><td><b>${esc(o.nombre)}</b></td>` + o.dias.map(x => {
+      const col = x.cumplidos === d.obligatorios && d.obligatorios ? '#1f8a4c' : (x.algo ? '#e9b949' : '#e5675a');
+      return `<td class="c"><span class="cuadro" title="${x.fecha}: ${x.cumplidos} de ${d.obligatorios} obligatorios" style="background:${col}; color:#fff; font-size:11px; line-height:26px; font-weight:600">${x.cumplidos}</span></td>`;
+    }).join('') + `<td class="c"><b>${Math.round(completos * 100 / o.dias.length)}%</b></td></tr>`;
+  });
+  $('tablaHist').innerHTML = h + '</tbody>';
+}
+
+// ---------- OBRAS ----------
+async function cargarObras() {
+  const obras = await api('/api/admin/obras');
+  $('tablaObras').innerHTML = `<thead><tr><th>Obra</th><th>PIN</th><th>Capataz</th><th>Celular</th><th>Estado</th><th></th></tr></thead><tbody>` +
+    obras.map(o => `<tr><td><b>${esc(o.nombre)}</b></td><td>${esc(o.pin)}</td><td>${esc(o.capataz)}</td><td>${esc(o.telefono)}</td>
+      <td>${o.activa ? '<span class="estado ok">Activa</span>' : '<span class="muted">Cerrada</span>'}</td>
+      <td><button class="btn peq" data-o='${esc(JSON.stringify(o))}'>Editar</button></td></tr>`).join('') + '</tbody>';
+  $('tablaObras').querySelectorAll('[data-o]').forEach(b => b.onclick = () => {
+    const o = JSON.parse(b.dataset.o);
+    $('oId').value = o.id; $('oNombre').value = o.nombre; $('oPin').value = o.pin; $('oCap').value = o.capataz; $('oTel').value = o.telefono; $('oAct').value = o.activa;
+  });
+}
+$('oNuevo').onclick = () => { ['oId','oNombre','oPin','oCap','oTel'].forEach(i => $(i).value = ''); $('oAct').value = 1; $('oErr').textContent = ''; };
+$('oGuardar').onclick = async () => {
+  try {
+    await api('/api/admin/obras', { json:{ id: $('oId').value || null, nombre: $('oNombre').value.trim(), pin: $('oPin').value.trim(), capataz: $('oCap').value.trim(), telefono: $('oTel').value.trim(), activa: Number($('oAct').value) } });
+    $('oNuevo').click(); cargarObras();
+  } catch (e) { $('oErr').textContent = e.message; }
+};
+
+// ---------- FORMATOS ----------
+async function cargarFormatos() {
+  const fs = await api('/api/admin/formatos');
+  $('tablaFmt').innerHTML = `<thead><tr><th>Formato</th><th>Obligatorio diario</th><th></th></tr></thead><tbody>` +
+    fs.map(f => `<tr><td><b>${esc(f.nombre)}</b></td><td>${f.obligatorio ? 'Sí' : 'No'}</td><td><button class="btn peq" data-f='${esc(JSON.stringify(f))}'>Editar</button></td></tr>`).join('') + '</tbody>';
+  $('tablaFmt').querySelectorAll('[data-f]').forEach(b => b.onclick = () => {
+    const f = JSON.parse(b.dataset.f); $('fId').value = f.id; $('fNombre').value = f.nombre; $('fObl').value = f.obligatorio;
+  });
+}
+$('fNuevo').onclick = () => { $('fId').value = ''; $('fNombre').value = ''; $('fObl').value = 1; };
+$('fGuardar').onclick = async () => {
+  await api('/api/admin/formatos', { json:{ id: $('fId').value || null, nombre: $('fNombre').value.trim(), obligatorio: Number($('fObl').value) } });
+  $('fNuevo').click(); cargarFormatos();
+};
+
+arrancar().catch(() => mostrarLogin());
+</script>
+</body>
+</html>

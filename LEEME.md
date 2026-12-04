@@ -1,0 +1,105 @@
+# Formatos HSE: recepción diaria de fotos por obra
+
+Sistema básico para que los capataces suban desde el celular las fotos de los formatos de campo (ATS, Charla diaria, Uso de herramientas, Máquinas de poder, Trabajo en caliente, otros) y para que el encargado controle qué falta, avise por WhatsApp y descargue todo ordenado para subirlo al Drive de ALFACO.
+
+## Cómo se usa
+
+**Capataz (celular)** — `https://SU-DOMINIO/`
+1. Elige su obra y escribe el PIN de la obra (solo la primera vez; el celular lo recuerda).
+2. Toca el formato (por ejemplo, ATS), toma la foto con la cámara (o varias hojas) y presiona **Enviar**.
+3. Ve en verde lo que ya envió hoy y en rojo los obligatorios pendientes.
+
+Las fotos se reducen antes de enviarse (≈300–500 KB cada una) para ahorrar datos móviles.
+
+**Encargado (computadora)** — `https://SU-DOMINIO/panel`
+- **Control del día**: cuadro obra × formato. Verde = recibido (clic para ver las fotos), rojo = obligatorio pendiente. El botón **Avisar** abre WhatsApp con el mensaje de lo que falta, listo para enviar al capataz.
+- **Descargar ZIP del día** (o por obra): carpetas `fecha/obra/formato/`, listas para arrastrar al Drive de ALFACO. Después se marca **Subido al Drive**.
+- **Fotos recibidas**: miniaturas, quién envió, a qué hora y su observación. Se filtra por obra, formato o pendientes de Drive.
+- **Historial**: cumplimiento diario por obra (7, 14 o 31 días) y porcentaje.
+- **Obras**: crear las 10–15 obras con su PIN, capataz y celular. Una obra terminada se marca como "Cerrada".
+- **Formatos**: agregar tipos y definir cuáles son obligatorios todos los días (por defecto: ATS y Charla diaria).
+
+## Probarlo en su computadora
+
+Requiere Node.js 18 o superior.
+
+```bash
+npm install
+ADMIN_PASSWORD=MiClave123 npm start
+```
+En Windows (PowerShell): `$env:ADMIN_PASSWORD="MiClave123"; npm start`
+
+Abra `http://localhost:3000` (capataz) y `http://localhost:3000/panel` (encargado). Viene una "Obra de prueba" con PIN `1234`.
+
+## Instalar en DigitalOcean (droplet Ubuntu): forma rápida
+
+1. En Cloudflare, cree un registro **A** `hse` que apunte a la IP del droplet (igual que `produce`).
+2. Suba esta carpeta al servidor (por ejemplo a `/opt/formatos-hse`) y ejecute:
+
+```bash
+cd /opt/formatos-hse
+sudo bash instalar.sh hse.veritas-advisors.net 'ClaveDelPanel'
+```
+
+El script instala lo necesario, deja la app corriendo con PM2 (puerto 3010 por defecto, para no chocar con sus otras apps), configura Nginx y saca el certificado SSL. Al final muestra los dos enlaces:
+- `https://hse.veritas-advisors.net`: app de los capataces (instalable en el celular)
+- `https://hse.veritas-advisors.net/panel`: panel del encargado
+
+## Instalar la app en el celular
+
+Hace falta que el sitio abra con **https**.
+- **Android (Chrome):** abra el enlace y toque **Instalar** en el aviso azul (o menú ⋮ → *Instalar aplicación*). Queda con ícono "Formatos HSE".
+- **iPhone (Safari):** botón **Compartir ⬆️** → *Agregar a inicio*.
+
+## Instalación manual (alternativa)
+
+```bash
+# 1. Node 20 y PM2
+curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+sudo apt install -y nodejs build-essential
+sudo npm install -g pm2
+
+# 2. Copiar la carpeta formatos-hse al servidor (o clonar desde GitHub) y entrar
+cd /opt/formatos-hse
+npm install --omit=dev
+
+# 3. Arrancar con su contraseña y clave secreta
+ADMIN_PASSWORD='CAMBIE-ESTA-CLAVE' SECRET="$(openssl rand -hex 32)" PORT=3000 \
+  pm2 start server.js --name formatos-hse
+pm2 save && pm2 startup
+```
+
+**Nginx** (`/etc/nginx/sites-available/hse`):
+```nginx
+server {
+    server_name hse.su-dominio.com;
+    client_max_body_size 50M;
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+}
+```
+En Cloudflare cree un registro A `hse` apuntando a la IP del droplet (con proxy activado y SSL en modo "Full"), o use `certbot --nginx` para el certificado.
+
+## Variables de entorno
+
+| Variable | Uso | Por defecto |
+|---|---|---|
+| `ADMIN_PASSWORD` | Contraseña del panel | `admin123` (cámbiela) |
+| `SECRET` | Firma de las sesiones; si cambia, todos vuelven a ingresar | derivada de la contraseña |
+| `PORT` | Puerto | `3000` |
+| `DATA_DIR` | Dónde se guardan la base y las fotos | `./data` |
+
+## Respaldo
+
+Todo queda en la carpeta `data/`: `hse.db` (registros) y `fotos/AAAA-MM-DD/obra/`. Respáldela a diario, por ejemplo con un snapshot del droplet o con `rsync`.
+Espacio estimado: 15 obras × ~6 fotos × 400 KB ≈ 36 MB por día, ≈ 1 GB por mes.
+
+## Límites de esta versión básica
+
+- Un solo usuario administrador (una contraseña). El PIN es por obra, no por persona; el nombre de quien envía queda registrado.
+- La subida al Drive de ALFACO es manual (ZIP + marcar). Se puede automatizar después con la API de Google Drive.
+- Si no hay señal en obra, el envío falla con aviso y las fotos quedan en pantalla para reintentar. No guarda envíos sin conexión.
+- Los domingos o días sin trabajo aparecen en rojo en el historial.
