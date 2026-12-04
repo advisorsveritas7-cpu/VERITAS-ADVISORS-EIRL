@@ -103,3 +103,24 @@ Espacio estimado: 15 obras × ~6 fotos × 400 KB ≈ 36 MB por día, ≈ 1 GB po
 - La subida al Drive de ALFACO es manual (ZIP + marcar). Se puede automatizar después con la API de Google Drive.
 - Si no hay señal en obra, el envío falla con aviso y las fotos quedan en pantalla para reintentar. No guarda envíos sin conexión.
 - Los domingos o días sin trabajo aparecen en rojo en el historial.
+
+## Versión 2: actividad del día, formatos digitales y reportes
+
+**Capataz (celular)**
+- Cada envío lleva: foto del formato (si es en papel), **actividad realizada** (texto obligatorio) y **foto de la actividad** (obligatoria).
+- Si no tiene el formato físico, elige **"Llenar en digital"**: llena el formulario en el celular y firma con el dedo (carácter de declaración jurada).
+- En el **ATS en papel** también debe escribir un **cuadro en letra clara** (actividad y pasos del trabajo con peligros, riesgos y medidas).
+- Pestaña **Mis envíos**: lista de lo enviado por fechas y descarga en PDF.
+- Lo que va llenando se guarda en el celular hasta que se envía.
+
+**Panel → Reportes**
+- Filtros por fechas, obra y formato. **Descargar PDF** (resumen de actividades por día + una página por envío con datos y fotos) y **Descargar Excel** (hoja "Actividades" + una hoja por tipo de formato).
+- **Ver / editar**: muestra las fotos al lado del formulario; el encargado corrige y guarda como **Revisado**.
+
+**Lectura automática de las fotos con IA (opcional)**
+Para que el sistema lea las fotos de los formatos escritos a mano, guarde una clave de API de Anthropic (console.anthropic.com) en el servidor y reinstale:
+```bash
+echo 'sk-ant-...' > /opt/formatos-hse/.ia_key && chmod 600 /opt/formatos-hse/.ia_key
+cd /opt/formatos-hse && bash instalar-docker.sh 'ClaveDelPanel'
+```
+Sin clave, los reportes salen de lo que escribe el capataz (cuadro del ATS y formatos digitales). Con clave, cada foto se lee al llegar y aparece como "IA – verificar" hasta que el encargado la revise.

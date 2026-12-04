@@ -7,6 +7,8 @@ const archiver = require('archiver');
 const crypto = require('crypto');
 const path = require('path');
 const fs = require('fs');
+const HSE = require('./public/esquemas.js');
+const reportes = require('./reportes.js');
 
 // Lee .env si existe (lo crea instalar.sh)
 try {
@@ -61,12 +63,35 @@ CREATE TABLE IF NOT EXISTS fotos (
 CREATE INDEX IF NOT EXISTS ix_envios_fecha ON envios(fecha);
 `);
 
+// Migraciones (versión 2: foto del formato + foto de la actividad + datos digitales)
+function columna(t, c, def) {
+  if (!db.prepare(`PRAGMA table_info(${t})`).all().some((r) => r.name === c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${def}`);
+}
+columna('formatos', 'esquema', "TEXT DEFAULT 'generico'");
+columna('envios', 'modo', "TEXT DEFAULT 'foto'");
+columna('envios', 'datos', "TEXT DEFAULT ''");
+columna('envios', 'lectura', "TEXT DEFAULT ''");
+columna('envios', 'lectura_estado', "TEXT DEFAULT ''");
+columna('envios', 'revisado', 'INTEGER DEFAULT 0');
+columna('fotos', 'tipo', "TEXT DEFAULT 'formato'");
+columna('envios', 'actividad', "TEXT DEFAULT ''");
+
 if (db.prepare('SELECT COUNT(*) c FROM formatos').get().c === 0) {
-  const ins = db.prepare('INSERT INTO formatos (nombre, obligatorio, orden) VALUES (?,?,?)');
+  const ins = db.prepare('INSERT INTO formatos (nombre, obligatorio, orden, esquema) VALUES (?,?,?,?)');
   [
-    ['ATS', 1], ['Charla diaria', 1], ['Uso de herramientas', 0],
-    ['Máquinas de poder', 0], ['Trabajo en caliente', 0], ['Otros', 0]
-  ].forEach(([n, o], i) => ins.run(n, o, i));
+    ['ATS', 1, 'ats'], ['Charla diaria', 1, 'charla'], ['Uso de herramientas', 0, 'herramientas'],
+    ['Máquinas de poder', 0, 'maquinas'], ['Trabajo en caliente', 0, 'caliente'], ['Trabajo en altura', 0, 'altura'], ['Otros', 0, 'generico']
+  ].forEach(([n, o, e], i) => ins.run(n, o, i, e));
+} else {
+  const mapa = { 'ats': 'ats', 'charla diaria': 'charla', 'uso de herramientas': 'herramientas', 'máquinas de poder': 'maquinas', 'trabajo en caliente': 'caliente', 'trabajo en altura': 'altura' };
+  db.prepare('SELECT id, nombre FROM formatos WHERE esquema=? OR esquema IS NULL').all('generico').forEach((f) => {
+    const e = mapa[f.nombre.trim().toLowerCase()];
+    if (e) db.prepare('UPDATE formatos SET esquema=? WHERE id=?').run(e, f.id);
+  });
+  if (!db.prepare("SELECT 1 FROM formatos WHERE esquema='altura'").get()) {
+    const otros = db.prepare("SELECT orden FROM formatos WHERE esquema='generico' ORDER BY orden LIMIT 1").get();
+    db.prepare("INSERT INTO formatos (nombre, obligatorio, orden, esquema) VALUES ('Trabajo en altura',0,?,'altura')").run(otros ? otros.orden - 0.5 : 99);
+  }
 }
 if (db.prepare('SELECT COUNT(*) c FROM obras').get().c === 0) {
   db.prepare('INSERT INTO obras (nombre, pin) VALUES (?,?)').run('Obra de prueba', '1234');
@@ -105,7 +130,7 @@ function soloAdmin(req, res, next) {
   next();
 }
 function soloObra(req, res, next) {
-  const d = verificar(req.headers['x-obra-token']);
+  const d = verificar(req.headers['x-obra-token'] || req.query.t);
   if (!d || d.rol !== 'obra') return res.status(401).json({ error: 'Vuelva a ingresar con el PIN de la obra' });
   const obra = db.prepare('SELECT * FROM obras WHERE id=? AND activa=1').get(d.obra);
   if (!obra) return res.status(401).json({ error: 'Obra no disponible' });
@@ -129,7 +154,8 @@ app.get('/api/config', (req, res) => {
   res.json({
     hoy: hoyLima(),
     obras: db.prepare('SELECT id, nombre FROM obras WHERE activa=1 ORDER BY nombre').all(),
-    formatos: db.prepare('SELECT id, nombre, obligatorio FROM formatos ORDER BY orden, id').all()
+    formatos: db.prepare('SELECT id, nombre, obligatorio, esquema FROM formatos ORDER BY orden, id').all(),
+    ia: !!process.env.ANTHROPIC_API_KEY
   });
 });
 
@@ -158,12 +184,29 @@ app.get('/api/obra/hoy', soloObra, (req, res) => {
   res.json({ fecha, enviados: filas });
 });
 
-// Subida de fotos
-app.post('/api/obra/subir', soloObra, upload.array('fotos', 20), (req, res) => {
-  const { formatoId, fecha, enviadoPor = '', observacion = '' } = req.body;
+// Subida: fotos del formato + fotos de la actividad + datos digitales
+const campos = upload.fields([{ name: 'fotosFormato', maxCount: 10 }, { name: 'fotosActividad', maxCount: 10 }]);
+app.post('/api/obra/subir', soloObra, campos, (req, res) => {
+  const { formatoId, fecha, enviadoPor = '', observacion = '', actividad = '' } = req.body;
+  const modo = req.body.modo === 'digital' ? 'digital' : 'foto';
   const formato = db.prepare('SELECT * FROM formatos WHERE id=?').get(Number(formatoId));
   if (!formato) return res.status(400).json({ error: 'Elija el tipo de formato' });
-  if (!req.files || !req.files.length) return res.status(400).json({ error: 'Adjunte al menos una foto' });
+  const esq = HSE.ESQUEMAS[formato.esquema] || HSE.ESQUEMAS.generico;
+  const fForm = (req.files && req.files.fotosFormato) || [];
+  const fAct = (req.files && req.files.fotosActividad) || [];
+  if (modo === 'foto' && !fForm.length) return res.status(400).json({ error: 'Falta la foto del formato' });
+  if (!fAct.length) return res.status(400).json({ error: 'Falta la foto de la actividad' });
+  if (!String(actividad).trim()) return res.status(400).json({ error: 'Escriba qué trabajo se hizo' });
+  let datos = {};
+  try { datos = req.body.datos ? JSON.parse(req.body.datos) : {}; } catch { return res.status(400).json({ error: 'Datos del formulario inválidos' }); }
+  if (modo === 'digital') {
+    const err = HSE.validar(esq, datos);
+    if (err) return res.status(400).json({ error: err });
+    if (!datos._firma) return res.status(400).json({ error: 'Falta la firma del responsable' });
+  } else if (esq.cuadro) {
+    const err = HSE.validar(esq, datos, esq.cuadro);
+    if (err) return res.status(400).json({ error: err + ' (cuadro en letra clara)' });
+  }
   const f = esFecha(fecha) ? fecha : hoyLima();
   if (f > hoyLima()) return res.status(400).json({ error: 'La fecha no puede ser futura' });
 
@@ -171,20 +214,98 @@ app.post('/api/obra/subir', soloObra, upload.array('fotos', 20), (req, res) => {
   fs.mkdirSync(carpeta, { recursive: true });
 
   const tx = db.transaction(() => {
-    const envio = db.prepare(`INSERT INTO envios (obra_id, formato_id, fecha, enviado_por, observacion, creado)
-      VALUES (?,?,?,?,?,?)`).run(req.obra.id, formato.id, f, String(enviadoPor).slice(0, 80), String(observacion).slice(0, 300), ahoraLima());
-    const insFoto = db.prepare('INSERT INTO fotos (envio_id, archivo) VALUES (?,?)');
-    req.files.forEach((file, i) => {
+    const envio = db.prepare(`INSERT INTO envios (obra_id, formato_id, fecha, enviado_por, observacion, creado, modo, datos, actividad)
+      VALUES (?,?,?,?,?,?,?,?,?)`).run(req.obra.id, formato.id, f, String(enviadoPor).slice(0, 80), String(observacion).slice(0, 300),
+      ahoraLima(), modo, JSON.stringify(datos), String(actividad).slice(0, 600));
+    const id = envio.lastInsertRowid;
+    const insFoto = db.prepare('INSERT INTO fotos (envio_id, archivo, tipo) VALUES (?,?,?)');
+    [['formato', fForm], ['actividad', fAct]].forEach(([tipo, lista]) => lista.forEach((file, i) => {
       const ext = file.mimetype === 'image/png' ? '.png' : '.jpg';
-      const nombre = `${slug(formato.nombre)}_${envio.lastInsertRowid}_${i + 1}${ext}`;
+      const nombre = `${slug(formato.nombre)}_${id}_${tipo}_${i + 1}${ext}`;
       fs.writeFileSync(path.join(carpeta, nombre), file.buffer);
-      insFoto.run(envio.lastInsertRowid, path.relative(FOTOS_DIR, path.join(carpeta, nombre)));
-    });
-    return envio.lastInsertRowid;
+      insFoto.run(id, path.relative(FOTOS_DIR, path.join(carpeta, nombre)), tipo);
+    }));
+    return id;
   });
   const id = tx();
-  res.json({ ok: true, envioId: id, fotos: req.files.length });
+  if (modo === 'foto') setImmediate(() => leerConIA(id).catch(() => {}));
+  res.json({ ok: true, envioId: id, fotos: fForm.length + fAct.length });
 });
+
+// Reporte del capataz: lo que su obra envió
+app.get('/api/obra/envios', soloObra, (req, res) => {
+  const hasta = esFecha(req.query.hasta) ? req.query.hasta : hoyLima();
+  const desde = esFecha(req.query.desde) ? req.query.desde : hasta;
+  res.json(listarEnvios({ desde, hasta, obra: req.obra.id }).map((e) => ({
+    id: e.id, fecha: e.fecha, hora: e.creado.slice(11, 16), formato: e.formato, modo: e.modo, actividad: e.actividad,
+    enviado_por: e.enviado_por, nFormato: e.fotos.filter((x) => x.tipo === 'formato').length,
+    nActividad: e.fotos.filter((x) => x.tipo === 'actividad').length, revisado: e.revisado
+  })));
+});
+app.get('/api/obra/reporte.pdf', soloObra, (req, res) => {
+  const hasta = esFecha(req.query.hasta) ? req.query.hasta : hoyLima();
+  const desde = esFecha(req.query.desde) ? req.query.desde : hasta;
+  const envios = listarEnvios({ desde, hasta, obra: req.obra.id });
+  if (!envios.length) return res.status(404).send('No hay envíos en esas fechas');
+  reportes.pdf(res, envios, { desde, hasta, titulo: `Envíos de ${req.obra.nombre}`, fotos: true, FOTOS_DIR });
+});
+
+// ---------- Datos y lectura con IA ----------
+function listarEnvios({ desde, hasta, obra, formato, ids }) {
+  let sql = `SELECT e.*, o.nombre obra, fo.nombre formato, fo.esquema FROM envios e
+    JOIN obras o ON o.id=e.obra_id JOIN formatos fo ON fo.id=e.formato_id WHERE 1=1`;
+  const p = [];
+  if (ids) { sql += ` AND e.id IN (${ids.map(() => '?').join(',')})`; p.push(...ids); }
+  if (desde) { sql += ' AND e.fecha>=?'; p.push(desde); }
+  if (hasta) { sql += ' AND e.fecha<=?'; p.push(hasta); }
+  if (obra) { sql += ' AND e.obra_id=?'; p.push(Number(obra)); }
+  if (formato) { sql += ' AND e.formato_id=?'; p.push(Number(formato)); }
+  sql += ' ORDER BY e.fecha, o.nombre, e.creado';
+  const fotosDe = db.prepare('SELECT id, archivo, tipo FROM fotos WHERE envio_id=? ORDER BY tipo DESC, id');
+  return db.prepare(sql).all(...p).map((e) => {
+    let datos = {}, lectura = {};
+    try { datos = JSON.parse(e.datos || '{}'); } catch {}
+    try { lectura = JSON.parse(e.lectura || '{}'); } catch {}
+    const final = e.revisado || e.modo === 'digital' ? datos : HSE.unir(lectura, datos);
+    const origen = e.revisado ? 'Revisado por el encargado' : e.modo === 'digital' ? 'Formato digital' :
+      (Object.keys(lectura).length ? 'Foto + lectura IA (verificar)' : (Object.keys(datos).length ? 'Foto + cuadro del capataz' : 'Solo foto'));
+    return { ...e, datosObj: datos, lecturaObj: lectura, final, origen, esq: HSE.ESQUEMAS[e.esquema] || HSE.ESQUEMAS.generico, fotos: fotosDe.all(e.id) };
+  });
+}
+
+async function leerConIA(envioId) {
+  const key = process.env.ANTHROPIC_API_KEY;
+  if (!key) return;
+  const [e] = listarEnvios({ ids: [envioId] });
+  if (!e) return;
+  const fotos = e.fotos.filter((f) => f.tipo === 'formato').slice(0, 4);
+  if (!fotos.length) return;
+  db.prepare('UPDATE envios SET lectura_estado=? WHERE id=?').run('leyendo', envioId);
+  try {
+    const imagenes = fotos.map((f) => ({
+      type: 'image',
+      source: { type: 'base64', media_type: f.archivo.endsWith('.png') ? 'image/png' : 'image/jpeg', data: fs.readFileSync(path.join(FOTOS_DIR, f.archivo)).toString('base64') }
+    }));
+    const texto = `Estas fotos son un formato de seguridad de obra (${e.esq.titulo}). Puede estar escrito a mano con mala letra o estar girado.
+Transcribe su contenido y responde SOLO con un JSON con exactamente esta estructura (mismas claves):
+${JSON.stringify(HSE.plantilla(e.esq), null, 1)}
+Reglas: las tablas son listas con una fila por renglón escrito (omite renglones vacíos). En las listas de verificación usa "SI", "NO" o "N/A" según lo marcado, o "" si no se ve.
+Fechas en formato AAAA-MM-DD y horas HH:MM (24 h). Corrige la ortografía para que se lea claro, sin inventar contenido. Si algo no se entiende deja "".
+Agrega "_confianza": "alta" | "media" | "baja" y "_notas" con lo que no se pudo leer.`;
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+      body: JSON.stringify({ model: process.env.IA_MODELO || 'claude-sonnet-5-5', max_tokens: 4000, messages: [{ role: 'user', content: [...imagenes, { type: 'text', text: texto }] }] })
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error((j.error && j.error.message) || r.status);
+    const t = (j.content || []).map((c) => c.text || '').join('');
+    const obj = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
+    db.prepare('UPDATE envios SET lectura=?, lectura_estado=? WHERE id=?').run(JSON.stringify(obj), 'ok', envioId);
+  } catch (err) {
+    db.prepare('UPDATE envios SET lectura_estado=? WHERE id=?').run('error: ' + String(err.message || err).slice(0, 150), envioId);
+  }
+}
 
 // ---------- Administración ----------
 app.post('/api/admin/login', (req, res) => {
@@ -202,12 +323,12 @@ app.post('/api/admin/logout', (req, res) => {
 app.get('/api/admin/resumen', soloAdmin, (req, res) => {
   const fecha = esFecha(req.query.fecha) ? req.query.fecha : hoyLima();
   const obras = db.prepare('SELECT id, nombre, capataz, telefono FROM obras WHERE activa=1 ORDER BY nombre').all();
-  const formatos = db.prepare('SELECT id, nombre, obligatorio FROM formatos ORDER BY orden, id').all();
-  const envios = db.prepare(`SELECT e.*, o.nombre obra, fo.nombre formato,
+  const formatos = db.prepare('SELECT id, nombre, obligatorio, esquema FROM formatos ORDER BY orden, id').all();
+  const envios = db.prepare(`SELECT e.id, e.obra_id, e.formato_id, e.fecha, e.enviado_por, e.observacion, e.creado, e.en_drive, e.modo, e.actividad, e.revisado, e.lectura_estado, o.nombre obra, fo.nombre formato,
       (SELECT COUNT(*) FROM fotos f WHERE f.envio_id=e.id) nfotos
     FROM envios e JOIN obras o ON o.id=e.obra_id JOIN formatos fo ON fo.id=e.formato_id
     WHERE e.fecha=? ORDER BY e.creado DESC`).all(fecha);
-  const fotos = db.prepare(`SELECT f.id, f.envio_id FROM fotos f JOIN envios e ON e.id=f.envio_id WHERE e.fecha=?`).all(fecha);
+  const fotos = db.prepare(`SELECT f.id, f.envio_id, f.tipo FROM fotos f JOIN envios e ON e.id=f.envio_id WHERE e.fecha=?`).all(fecha);
   res.json({ fecha, obras, formatos, envios, fotos });
 });
 
@@ -268,7 +389,7 @@ app.delete('/api/admin/envio/:id', soloAdmin, (req, res) => {
 app.get('/api/admin/zip', soloAdmin, (req, res) => {
   const fecha = esFecha(req.query.fecha) ? req.query.fecha : hoyLima();
   const obraId = req.query.obra ? Number(req.query.obra) : null;
-  const filas = db.prepare(`SELECT f.archivo, o.nombre obra, fo.nombre formato FROM fotos f
+  const filas = db.prepare(`SELECT f.archivo, f.tipo, o.nombre obra, fo.nombre formato FROM fotos f
     JOIN envios e ON e.id=f.envio_id JOIN obras o ON o.id=e.obra_id JOIN formatos fo ON fo.id=e.formato_id
     WHERE e.fecha=? ${obraId ? 'AND e.obra_id=?' : ''}`).all(...(obraId ? [fecha, obraId] : [fecha]));
   if (!filas.length) return res.status(404).send('No hay fotos para esa fecha');
@@ -277,7 +398,7 @@ app.get('/api/admin/zip', soloAdmin, (req, res) => {
   zip.pipe(res);
   filas.forEach((r) => {
     const ruta = path.join(FOTOS_DIR, r.archivo);
-    if (fs.existsSync(ruta)) zip.file(ruta, { name: `${fecha}/${slug(r.obra)}/${slug(r.formato)}/${path.basename(r.archivo)}` });
+    if (fs.existsSync(ruta)) zip.file(ruta, { name: `${fecha}/${slug(r.obra)}/${slug(r.formato)}/${r.tipo === 'actividad' ? 'actividad/' : ''}${path.basename(r.archivo)}` });
   });
   zip.finalize();
 });
@@ -301,13 +422,69 @@ app.get('/api/admin/formatos', soloAdmin, (req, res) => {
 });
 app.post('/api/admin/formatos', soloAdmin, (req, res) => {
   const { id, nombre, obligatorio = 0 } = req.body || {};
+  const esquema = HSE.ESQUEMAS[req.body.esquema] ? req.body.esquema : 'generico';
   if (!nombre) return res.status(400).json({ error: 'Nombre obligatorio' });
-  if (id) db.prepare('UPDATE formatos SET nombre=?, obligatorio=? WHERE id=?').run(nombre, obligatorio ? 1 : 0, Number(id));
-  else db.prepare('INSERT INTO formatos (nombre, obligatorio, orden) VALUES (?,?,(SELECT IFNULL(MAX(orden),0)+1 FROM formatos))').run(nombre, obligatorio ? 1 : 0);
+  if (id) db.prepare('UPDATE formatos SET nombre=?, obligatorio=?, esquema=? WHERE id=?').run(nombre, obligatorio ? 1 : 0, esquema, Number(id));
+  else db.prepare('INSERT INTO formatos (nombre, obligatorio, esquema, orden) VALUES (?,?,?,(SELECT IFNULL(MAX(orden),0)+1 FROM formatos))').run(nombre, obligatorio ? 1 : 0, esquema);
   res.json({ ok: true });
 });
 
+
+// Reportes y datos de cada envío
+function filtrosDe(q) {
+  const hasta = esFecha(q.hasta) ? q.hasta : hoyLima();
+  const desde = esFecha(q.desde) ? q.desde : hasta;
+  return { desde, hasta, obra: q.obra || null, formato: q.formato || null };
+}
+app.get('/api/admin/envios', soloAdmin, (req, res) => {
+  res.json(listarEnvios(filtrosDe(req.query)).map((e) => ({
+    id: e.id, fecha: e.fecha, hora: e.creado.slice(11, 16), obra: e.obra, formato: e.formato, esquema: e.esquema, modo: e.modo,
+    actividad: e.actividad, enviado_por: e.enviado_por, origen: e.origen, revisado: e.revisado, lectura_estado: e.lectura_estado,
+    resumen: e.final[e.esq.resumen] || '', fotos: e.fotos.map((f) => ({ id: f.id, tipo: f.tipo }))
+  })));
+});
+app.get('/api/admin/envio/:id', soloAdmin, (req, res) => {
+  const [e] = listarEnvios({ ids: [Number(req.params.id)] });
+  if (!e) return res.status(404).json({ error: 'No existe' });
+  res.json({ id: e.id, fecha: e.fecha, hora: e.creado.slice(11, 16), obra: e.obra, formato: e.formato, esquema: e.esquema, modo: e.modo,
+    actividad: e.actividad, observacion: e.observacion, enviado_por: e.enviado_por, origen: e.origen, revisado: e.revisado,
+    lectura_estado: e.lectura_estado, final: e.final, fotos: e.fotos.map((f) => ({ id: f.id, tipo: f.tipo })) });
+});
+app.post('/api/admin/envio/:id/datos', soloAdmin, (req, res) => {
+  const id = Number(req.params.id);
+  const ant = db.prepare('SELECT datos FROM envios WHERE id=?').get(id);
+  if (!ant) return res.status(404).json({ error: 'No existe' });
+  let previo = {};
+  try { previo = JSON.parse(ant.datos || '{}'); } catch {}
+  const datos = Object.assign({}, req.body.datos || {});
+  ['_firma', '_firmante'].forEach((k) => { if (previo[k]) datos[k] = previo[k]; });
+  db.prepare('UPDATE envios SET datos=?, revisado=1, actividad=COALESCE(?, actividad) WHERE id=?')
+    .run(JSON.stringify(datos), typeof req.body.actividad === 'string' ? req.body.actividad.slice(0, 600) : null, id);
+  res.json({ ok: true });
+});
+app.post('/api/admin/envio/:id/leer', soloAdmin, async (req, res) => {
+  if (!process.env.ANTHROPIC_API_KEY) return res.status(400).json({ error: 'La lectura con IA no está activada en el servidor' });
+  await leerConIA(Number(req.params.id));
+  const e = db.prepare('SELECT lectura_estado FROM envios WHERE id=?').get(Number(req.params.id));
+  res.json({ ok: e && e.lectura_estado === 'ok', estado: e && e.lectura_estado });
+});
+app.get('/api/admin/reporte.xlsx', soloAdmin, async (req, res) => {
+  const f = filtrosDe(req.query);
+  const envios = listarEnvios(f);
+  if (!envios.length) return res.status(404).send('No hay envíos con esos filtros');
+  try { await reportes.excel(res, envios, f); } catch (e) { console.error(e); if (!res.headersSent) res.status(500).send('Error al generar el Excel'); }
+});
+app.get('/api/admin/reporte.pdf', soloAdmin, (req, res) => {
+  const f = filtrosDe(req.query);
+  const envios = listarEnvios(f);
+  if (!envios.length) return res.status(404).send('No hay envíos con esos filtros');
+  reportes.pdf(res, envios, { ...f, titulo: 'Reporte de formatos HSE', fotos: req.query.fotos !== '0', FOTOS_DIR });
+});
+
 app.get('/panel', (req, res) => res.sendFile(path.join(__dirname, 'public', 'panel.html')));
+
+process.on('unhandledRejection', (e) => console.error('Error:', e));
+process.on('uncaughtException', (e) => console.error('Error:', e));
 
 app.listen(PORT, () => {
   console.log(`Formatos HSE escuchando en http://localhost:${PORT}`);

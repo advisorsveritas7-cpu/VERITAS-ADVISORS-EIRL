@@ -1,6 +1,6 @@
 // Service worker: permite instalar la app y abrirla aunque la señal sea débil.
 // Las llamadas a /api siempre van a la red (los envíos no se guardan sin conexión).
-const CACHE = 'formatos-hse-v1';
+const CACHE = 'formatos-hse-v2';
 const BASE = ['/', '/index.html', '/manifest.json', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {

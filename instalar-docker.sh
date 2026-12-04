@@ -24,6 +24,7 @@ docker build -q -t formatos-hse . >/dev/null
 docker rm -f formatos-hse >/dev/null 2>&1 || true
 docker run -d --name formatos-hse --restart unless-stopped --network "$RED" \
   -e ADMIN_PASSWORD="$CLAVE" -e SECRET="$(cat "$DIR/.secret")" \
+  $( [ -s "$DIR/.ia_key" ] && echo "-e ANTHROPIC_API_KEY=$(cat "$DIR/.ia_key")" ) \
   -v "$DIR/data:/app/data" formatos-hse >/dev/null
 echo "==> Contenedor formatos-hse en marcha"
 
@@ -31,9 +32,11 @@ echo "==> Contenedor formatos-hse en marcha"
 CONF_DIR="$(docker inspect "$TUNEL" -f '{{range .Mounts}}{{if eq .Destination "/etc/cloudflared"}}{{.Source}}{{end}}{{end}}')"
 CONF="$(grep -l 'ingress' "$CONF_DIR"/*.yml "$CONF_DIR"/*.yaml 2>/dev/null | head -1 || true)"
 [ -n "$CONF" ] || { echo "No encontré el config.yml del túnel en $CONF_DIR"; exit 1; }
+REINICIAR=0
 if grep -q "$HOST" "$CONF"; then
-  echo "==> La ruta $HOST ya estaba en $CONF"
+  echo "==> La ruta $HOST ya estaba en $CONF (no se toca el túnel)"
 else
+  REINICIAR=1
   cp "$CONF" "$CONF.bak-$(date +%Y%m%d%H%M%S)"
   python3 - "$CONF" "$HOST" <<'PY'
 import sys, re
@@ -54,9 +57,9 @@ PY
 fi
 
 # 4. Reiniciar el túnel y comprobar
-docker restart "$TUNEL" >/dev/null
-echo "==> Túnel reiniciado, comprobando..."
-sleep 8
+if [ "$REINICIAR" = 1 ]; then docker restart "$TUNEL" >/dev/null; echo "==> Túnel reiniciado"; fi
+echo "==> Comprobando..."
+sleep 6
 if docker exec formatos-hse node -e "fetch('http://localhost:8507/api/config').then(r=>r.ok?process.exit(0):process.exit(1)).catch(()=>process.exit(1))"; then
   echo
   echo "LISTO"

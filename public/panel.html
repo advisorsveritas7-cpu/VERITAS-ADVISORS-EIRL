@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="google" content="notranslate">
 <title>Formatos HSE – Panel de control</title>
 <style>
   :root { --azul:#0f3d5e; --azul2:#1d5b86; --verde:#1f8a4c; --verdeC:#e6f5ec; --rojo:#c0392b; --rojoC:#fdecea; --ambar:#b7791f; --ambarC:#fdf6e3; --gris:#f2f4f7; --borde:#d9dee5; --texto:#1c2430; --suave:#667085; }
@@ -45,6 +46,15 @@
   .envio { display:flex; gap:14px; padding:12px 0; border-bottom:1px solid #eef0f3; flex-wrap:wrap; }
   .envio .info { min-width:220px; flex:1; }
   .thumbs { display:flex; gap:6px; flex-wrap:wrap; }
+  .thumbs figure { margin:0; text-align:center; font-size:11px; color:var(--suave); }
+  .actv { margin-top:6px; background:#f2f9f5; border-left:3px solid var(--verde); padding:6px 8px; border-radius:4px; font-size:13px; }
+  .tag { display:inline-block; font-size:11px; font-weight:700; padding:2px 8px; border-radius:20px; margin-left:4px; vertical-align:middle; }
+  .tag.dig { background:#eaf3fb; color:var(--azul2); } .tag.rev { background:var(--verdeC); color:var(--verde); } .tag.ia { background:var(--ambarC); color:var(--ambar); }
+  #modal { position:fixed; inset:0; background:rgba(15,25,40,.55); display:none; z-index:40; overflow:auto; padding:30px 16px; }
+  #modal .caja { background:#fff; max-width:1100px; margin:0 auto; border-radius:12px; padding:20px; display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:20px; }
+  #modal .fotosM img { width:100%; border-radius:8px; border:1px solid var(--borde); margin-bottom:8px; cursor:zoom-in; }
+  #modal h3 { margin:0 0 4px; }
+  @media(max-width:800px){ #modal .caja{ grid-template-columns:1fr; } }
   .thumbs img { width:72px; height:96px; object-fit:cover; border-radius:6px; border:1px solid var(--borde); cursor:zoom-in; }
   #visor { position:fixed; inset:0; background:rgba(0,0,0,.88); display:none; align-items:center; justify-content:center; z-index:50; flex-direction:column; }
   #visor img { max-width:94vw; max-height:86vh; }
@@ -63,7 +73,7 @@
   .ley i { width:14px; height:14px; border-radius:4px; display:inline-block; vertical-align:middle; margin-right:4px; }
 </style>
 </head>
-<body>
+<body translate="no">
 <div id="vLogin" class="card login oculto">
   <h2 style="margin-top:0">Panel de control HSE</h2>
   <input id="pass" type="password" placeholder="Contraseña de administrador">
@@ -80,6 +90,7 @@
     <button data-v="hist">Historial</button>
     <button data-v="obras">Obras</button>
     <button data-v="formatos">Formatos</button>
+    <button data-v="reportes">Reportes</button>
   </nav>
   <div class="der"><button id="salir">Salir</button></div>
 </header>
@@ -146,17 +157,57 @@
       <div class="form-grid">
         <input type="hidden" id="fId">
         <div><label>Nombre</label><input id="fNombre"></div>
+        <div><label>Tipo de formulario</label><select id="fEsq"></select></div>
         <div><label>¿Obligatorio cada día?</label><select id="fObl"><option value="1">Sí, diario</option><option value="0">No, solo cuando aplica</option></select></div>
         <div style="display:flex; gap:6px"><button class="btn pri" id="fGuardar">Guardar</button><button class="btn" id="fNuevo">Limpiar</button></div>
       </div>
     </div>
     <div class="card tabla" style="padding:0"><table id="tablaFmt"></table></div>
   </section>
+  <!-- REPORTES -->
+  <section id="v-reportes" class="oculto">
+    <div class="barra"><h2>Reportes</h2></div>
+    <div class="card">
+      <div class="form-grid">
+        <div><label>Desde</label><input type="date" id="rDesde"></div>
+        <div><label>Hasta</label><input type="date" id="rHasta"></div>
+        <div><label>Obra</label><select id="rObra"><option value="">Todas las obras</option></select></div>
+        <div><label>Formato</label><select id="rFmt"><option value="">Todos los formatos</option></select></div>
+        <div><label>Fotos en el PDF</label><select id="rFotos"><option value="1">Incluir fotos</option><option value="0">Sin fotos (más liviano)</option></select></div>
+      </div>
+      <div style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap">
+        <a class="btn pri" id="rPdf">⬇ Descargar PDF</a>
+        <a class="btn pri" id="rXls" style="background:#1f7a46;border-color:#1f7a46">⬇ Descargar Excel</a>
+        <button class="btn" id="rVer">Actualizar lista</button>
+      </div>
+      <p class="muted" id="rInfo" style="margin-bottom:0"></p>
+    </div>
+    <div class="card tabla" style="padding:0"><table id="tablaRep"></table></div>
+  </section>
 </main>
 </div>
 
+<div id="modal"><div class="caja">
+  <div>
+    <h3 id="mTit"></h3>
+    <div class="muted" id="mMeta"></div>
+    <div class="actv" id="mAct"></div>
+    <div style="margin-top:12px"><label class="muted">Actividad realizada (editable)</label><textarea id="mActEdit" style="width:100%;min-height:50px;font:inherit;padding:8px;border:1px solid var(--borde);border-radius:8px"></textarea></div>
+    <div id="mForm" style="margin-top:12px"></div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px">
+      <button class="btn pri" id="mGuardar">Guardar como revisado</button>
+      <button class="btn" id="mLeer">🤖 Leer foto con IA</button>
+      <button class="btn" id="mCerrar">Cerrar</button>
+    </div>
+    <p class="err" id="mErr"></p>
+  </div>
+  <div class="fotosM" id="mFotos"></div>
+</div></div>
+
 <div id="visor"><img id="visorImg" alt="Foto del formato"><div class="ctl"><button id="vPrev">◀</button><a id="vDesc" download>Descargar</a><button id="vCerrar">Cerrar</button><button id="vNext">▶</button></div></div>
 
+<script src="/esquemas.js"></script>
+<script src="/formularios.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
@@ -182,12 +233,13 @@ $('salir').onclick = async () => { await fetch('/api/admin/logout', { method:'PO
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => ver(b.dataset.v));
 function ver(v) {
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('act', b.dataset.v === v));
-  ['hoy','envios','hist','obras','formatos'].forEach(x => $('v-' + x).classList.toggle('oculto', x !== v));
+  ['hoy','envios','hist','obras','formatos','reportes'].forEach(x => $('v-' + x).classList.toggle('oculto', x !== v));
   if (v === 'hoy') cargarDia();
   if (v === 'envios') { $('fechaE').value = $('fecha').value; cargarDia().then(pintarEnvios); }
   if (v === 'hist') cargarHist();
   if (v === 'obras') cargarObras();
   if (v === 'formatos') cargarFormatos();
+  if (v === 'reportes') iniciarReportes();
 }
 
 async function arrancar() {
@@ -288,13 +340,15 @@ function pintarEnvios() {
   $('listaEnvios').innerHTML = lista.map(e => {
     const fotos = datos.fotos.filter(x => x.envio_id === e.id);
     return `<div class="envio">
-      <div class="info"><b>${esc(e.obra)}</b> · ${esc(e.formato)}<div class="muted">Enviado por ${esc(e.enviado_por || '—')} · ${esc(e.creado.slice(11, 16))} h</div>
+      <div class="info"><b>${esc(e.obra)}</b> · ${esc(e.formato)}${e.modo === 'digital' ? '<span class="tag dig">Digital</span>' : ''}${e.revisado ? '<span class="tag rev">Revisado</span>' : ''}<div class="muted">Enviado por ${esc(e.enviado_por || '—')} · ${esc(e.creado.slice(11, 16))} h</div>
+        ${e.actividad ? `<div class="actv">🛠 ${esc(e.actividad)}</div>` : ''}
         ${e.observacion ? `<div style="margin-top:4px">📝 ${esc(e.observacion)}</div>` : ''}
         <div style="margin-top:8px; display:flex; gap:6px; align-items:center">
           <label style="font-size:13px"><input type="checkbox" data-drive="${e.id}" ${e.en_drive ? 'checked' : ''}> Subido al Drive</label>
+          <button class="btn peq pri" data-ver="${e.id}">Ver datos</button>
           <button class="btn peq" data-borrar="${e.id}">Eliminar</button>
         </div></div>
-      <div class="thumbs">${fotos.map(x => `<img loading="lazy" src="/api/admin/foto/${x.id}" data-id="${x.id}" data-g="${fotos.map(y => y.id).join(',')}">`).join('')}</div>
+      <div class="thumbs">${fotos.map(x => `<figure><img loading="lazy" src="/api/admin/foto/${x.id}" data-id="${x.id}" data-g="${fotos.map(y => y.id).join(',')}"><figcaption>${x.tipo === 'actividad' ? 'Actividad' : 'Formato'}</figcaption></figure>`).join('')}</div>
     </div>`;
   }).join('');
   $('listaEnvios').querySelectorAll('img').forEach(img => img.onclick = () => {
@@ -304,6 +358,7 @@ function pintarEnvios() {
     await api(`/api/admin/envio/${c.dataset.drive}/drive`, { json:{ valor: c.checked } });
     const e = datos.envios.find(x => x.id == c.dataset.drive); e.en_drive = c.checked ? 1 : 0;
   });
+  $('listaEnvios').querySelectorAll('[data-ver]').forEach(b => b.onclick = () => abrirDetalle(Number(b.dataset.ver), pintarEnvios));
   $('listaEnvios').querySelectorAll('[data-borrar]').forEach(b => b.onclick = async () => {
     if (!confirm('¿Eliminar este envío y sus fotos? No se puede deshacer.')) return;
     await api('/api/admin/envio/' + b.dataset.borrar, { method:'DELETE' }); await cargarDia(); pintarEnvios();
@@ -361,18 +416,98 @@ $('oGuardar').onclick = async () => {
 // ---------- FORMATOS ----------
 async function cargarFormatos() {
   const fs = await api('/api/admin/formatos');
-  $('tablaFmt').innerHTML = `<thead><tr><th>Formato</th><th>Obligatorio diario</th><th></th></tr></thead><tbody>` +
-    fs.map(f => `<tr><td><b>${esc(f.nombre)}</b></td><td>${f.obligatorio ? 'Sí' : 'No'}</td><td><button class="btn peq" data-f='${esc(JSON.stringify(f))}'>Editar</button></td></tr>`).join('') + '</tbody>';
+  $('fEsq').innerHTML = Object.entries(HSE.NOMBRES).map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('');
+  $('tablaFmt').innerHTML = `<thead><tr><th>Formato</th><th>Tipo de formulario</th><th>Obligatorio diario</th><th></th></tr></thead><tbody>` +
+    fs.map(f => `<tr><td><b>${esc(f.nombre)}</b></td><td>${esc(HSE.NOMBRES[f.esquema] || f.esquema)}</td><td>${f.obligatorio ? 'Sí' : 'No'}</td><td><button class="btn peq" data-f='${esc(JSON.stringify(f))}'>Editar</button></td></tr>`).join('') + '</tbody>';
   $('tablaFmt').querySelectorAll('[data-f]').forEach(b => b.onclick = () => {
-    const f = JSON.parse(b.dataset.f); $('fId').value = f.id; $('fNombre').value = f.nombre; $('fObl').value = f.obligatorio;
+    const f = JSON.parse(b.dataset.f); $('fId').value = f.id; $('fNombre').value = f.nombre; $('fObl').value = f.obligatorio; $('fEsq').value = f.esquema || 'generico';
   });
 }
 $('fNuevo').onclick = () => { $('fId').value = ''; $('fNombre').value = ''; $('fObl').value = 1; };
 $('fGuardar').onclick = async () => {
-  await api('/api/admin/formatos', { json:{ id: $('fId').value || null, nombre: $('fNombre').value.trim(), obligatorio: Number($('fObl').value) } });
+  await api('/api/admin/formatos', { json:{ id: $('fId').value || null, nombre: $('fNombre').value.trim(), obligatorio: Number($('fObl').value), esquema: $('fEsq').value } });
   $('fNuevo').click(); cargarFormatos();
 };
 
+
+// ---------- DETALLE / DATOS DEL FORMATO ----------
+let detalle = null, formDet = null, alCerrar = null, iaActiva = false;
+async function abrirDetalle(id, despues) {
+  alCerrar = despues;
+  const e = await api('/api/admin/envio/' + id);
+  detalle = e;
+  const esq = HSE.ESQUEMAS[e.esquema] || HSE.ESQUEMAS.generico;
+  $('mTit').textContent = `${e.formato} · ${e.obra}`;
+  $('mMeta').textContent = `${fechaTxt(e.fecha)} ${e.hora} h · Enviado por ${e.enviado_por || '—'} · ${e.origen}` + (e.lectura_estado && e.lectura_estado !== 'ok' ? ` · Lectura IA: ${e.lectura_estado}` : '');
+  $('mAct').textContent = '🛠 ' + (e.actividad || 'Sin actividad registrada');
+  $('mActEdit').value = e.actividad || '';
+  formDet = Formulario.crear($('mForm'), esq, e.final, { hoy: e.fecha });
+  const firma = e.final && e.final._firma ? `<p class="muted">Firma${e.final._firmante ? ' de ' + esc(e.final._firmante) : ''}</p><img src="${e.final._firma}" style="max-width:240px;background:#fff">` : '';
+  const grupo = (t, n) => { const l = e.fotos.filter(f => f.tipo === t); return l.length ? `<p class="muted"><b>${n}</b></p>` + l.map(f => `<img src="/api/admin/foto/${f.id}" data-id="${f.id}">`).join('') : ''; };
+  $('mFotos').innerHTML = grupo('formato', 'Foto del formato') + grupo('actividad', 'Foto de la actividad') + firma;
+  $('mFotos').querySelectorAll('img[data-id]').forEach(img => img.onclick = () => { const ids = e.fotos.map(f => f.id); abrirVisor(ids, ids.indexOf(Number(img.dataset.id))); });
+  $('mLeer').style.display = iaActiva && e.modo === 'foto' ? '' : 'none';
+  $('mErr').textContent = '';
+  $('modal').style.display = 'block';
+}
+function cerrarDetalle() { $('modal').style.display = 'none'; if (alCerrar) alCerrar(); }
+$('mCerrar').onclick = cerrarDetalle;
+$('modal').onclick = (ev) => { if (ev.target.id === 'modal') cerrarDetalle(); };
+$('mGuardar').onclick = async () => {
+  try {
+    await api(`/api/admin/envio/${detalle.id}/datos`, { json: { datos: formDet.leer(), actividad: $('mActEdit').value.trim() } });
+    if (datos) { await cargarDia(); }
+    cerrarDetalle();
+    if (!$('v-reportes').classList.contains('oculto')) cargarRep();
+  } catch (e) { $('mErr').textContent = e.message; }
+};
+$('mLeer').onclick = async () => {
+  $('mLeer').disabled = true; $('mLeer').textContent = 'Leyendo… (hasta 1 minuto)';
+  try {
+    const r = await api(`/api/admin/envio/${detalle.id}/leer`, { method: 'POST' });
+    if (!r.ok) $('mErr').textContent = 'No se pudo leer: ' + r.estado;
+    await abrirDetalle(detalle.id, alCerrar);
+  } catch (e) { $('mErr').textContent = e.message; }
+  finally { $('mLeer').disabled = false; $('mLeer').textContent = '🤖 Leer foto con IA'; }
+};
+function fechaTxt(f) { return f ? f.split('-').reverse().join('/') : ''; }
+
+// ---------- REPORTES ----------
+let repIniciado = false;
+async function iniciarReportes() {
+  if (!repIniciado) {
+    const cfg = await fetch('/api/config').then(r => r.json());
+    iaActiva = cfg.ia;
+    $('rHasta').value = cfg.hoy; $('rDesde').value = cfg.hoy.slice(0, 8) + '01';
+    const obras = await api('/api/admin/obras');
+    $('rObra').innerHTML = '<option value="">Todas las obras</option>' + obras.map(o => `<option value="${o.id}">${esc(o.nombre)}</option>`).join('');
+    $('rFmt').innerHTML = '<option value="">Todos los formatos</option>' + cfg.formatos.map(f => `<option value="${f.id}">${esc(f.nombre)}</option>`).join('');
+    ['rDesde','rHasta','rObra','rFmt','rFotos'].forEach(i => $(i).onchange = cargarRep);
+    $('rVer').onclick = cargarRep;
+    repIniciado = true;
+  }
+  cargarRep();
+}
+function qsRep() { return `desde=${$('rDesde').value}&hasta=${$('rHasta').value}&obra=${$('rObra').value}&formato=${$('rFmt').value}`; }
+async function cargarRep() {
+  $('rPdf').href = '/api/admin/reporte.pdf?' + qsRep() + '&fotos=' + $('rFotos').value;
+  $('rXls').href = '/api/admin/reporte.xlsx?' + qsRep();
+  const lista = await api('/api/admin/envios?' + qsRep());
+  $('rInfo').textContent = `${lista.length} envío(s) en el rango.` + (iaActiva ? ' La lectura automática de fotos con IA está activa.' : ' Lectura automática con IA: desactivada (los datos salen de lo que escribe el capataz).');
+  if (!lista.length) { $('tablaRep').innerHTML = '<tr><td style="padding:16px" class="muted">No hay envíos con esos filtros.</td></tr>'; return; }
+  $('tablaRep').innerHTML = `<thead><tr><th>Fecha</th><th>Obra</th><th>Formato</th><th>Actividad realizada</th><th>Datos del formato</th><th>Origen</th><th></th></tr></thead><tbody>` +
+    lista.slice().reverse().map(e => `<tr>
+      <td style="white-space:nowrap">${fechaTxt(e.fecha)}<div class="muted">${e.hora} h</div></td>
+      <td>${esc(e.obra)}<div class="muted">${esc(e.enviado_por || '')}</div></td>
+      <td>${esc(e.formato)}${e.modo === 'digital' ? '<span class="tag dig">Digital</span>' : ''}</td>
+      <td style="max-width:320px">${esc(e.actividad || '')}</td>
+      <td style="max-width:260px" class="muted">${esc(String(e.resumen || '').slice(0, 120))}</td>
+      <td>${e.revisado ? '<span class="tag rev">Revisado</span>' : /IA/.test(e.origen) ? '<span class="tag ia">IA – verificar</span>' : `<span class="muted">${esc(e.origen)}</span>`}</td>
+      <td><button class="btn peq pri" data-ver="${e.id}">Ver / editar</button></td></tr>`).join('') + '</tbody>';
+  $('tablaRep').querySelectorAll('[data-ver]').forEach(b => b.onclick = () => abrirDetalle(Number(b.dataset.ver), null));
+}
+
+fetch('/api/config').then(r => r.json()).then(c => { iaActiva = c.ia; }).catch(() => {});
 arrancar().catch(() => mostrarLogin());
 </script>
 </body>
