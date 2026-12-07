@@ -195,7 +195,7 @@ app.post('/api/obra/subir', soloObra, campos, (req, res) => {
   const fForm = (req.files && req.files.fotosFormato) || [];
   const fAct = (req.files && req.files.fotosActividad) || [];
   if (modo === 'foto' && !fForm.length) return res.status(400).json({ error: 'Falta la foto del formato' });
-  if (!fAct.length) return res.status(400).json({ error: 'Falta la foto de la actividad' });
+  if (formato.esquema === 'ats' && !fAct.length) return res.status(400).json({ error: 'Falta la foto de la actividad' });
   if (!String(actividad).trim()) return res.status(400).json({ error: 'Escriba qué trabajo se hizo' });
   let datos = {};
   try { datos = req.body.datos ? JSON.parse(req.body.datos) : {}; } catch { return res.status(400).json({ error: 'Datos del formulario inválidos' }); }

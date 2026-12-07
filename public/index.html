@@ -158,6 +158,7 @@
       <label for="actividad">Actividad realizada <span class="req">*</span></label>
       <textarea id="actividad" placeholder="¿Qué trabajo se hizo hoy? Ej.: Instalación de colgadores y tubería de gas en torre 5, piso 3"></textarea>
 
+      <div id="bFotoAct">
       <label>Foto de la actividad <span class="req">*</span></label>
       <div class="camara">
         <label>📷 Cámara<input id="aCam" type="file" accept="image/*" capture="environment"></label>
@@ -165,6 +166,7 @@
       </div>
       <p class="hint">Foto del trabajo en campo (el personal trabajando o el avance).</p>
       <div class="fotos" id="fotosActividad"></div>
+      </div>
 
       <button class="btn verde" id="enviar">Enviar</button>
       <div class="msg" id="msgEnvio"></div>
@@ -293,6 +295,10 @@ function pintarPasos() {
   $('cCuadro').classList.toggle('oculto', !conCuadro);
   $('cFinal').classList.toggle('oculto', !modo);
   $('cFirma').classList.toggle('oculto', modo !== 'digital');
+  // La foto de la actividad solo se pide en el ATS
+  const pideAct = (fmtSel() || {}).esquema === 'ats';
+  $('bFotoAct').classList.toggle('oculto', !pideAct);
+  if (!pideAct && fotos.actividad.length) { fotos.actividad.forEach((f) => URL.revokeObjectURL(f.url)); fotos.actividad = []; pintarFotos('actividad'); }
   $('cuadroAviso').classList.toggle('oculto', modo !== 'foto');
   form = null;
   if (conCuadro) {
@@ -364,7 +370,7 @@ $('enviar').onclick = async () => {
     }
   }
   if (!$('actividad').value.trim()) return error('Escriba la actividad realizada. Sin esto no se puede enviar.', $('actividad'));
-  if (!fotos.actividad.length) return error('Falta la foto de la actividad.', $('fotosActividad'));
+  if (esq === HSE.ESQUEMAS.ats && !fotos.actividad.length) return error('Falta la foto de la actividad.', $('fotosActividad'));
 
   const fd = new FormData();
   fd.append('formatoId', formatoSel);

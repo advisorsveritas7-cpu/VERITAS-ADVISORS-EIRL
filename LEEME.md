@@ -107,7 +107,7 @@ Espacio estimado: 15 obras × ~6 fotos × 400 KB ≈ 36 MB por día, ≈ 1 GB po
 ## Versión 2: actividad del día, formatos digitales y reportes
 
 **Capataz (celular)**
-- Cada envío lleva: foto del formato (si es en papel), **actividad realizada** (texto obligatorio) y **foto de la actividad** (obligatoria).
+- Cada envío lleva: foto del formato (si es en papel) y **actividad realizada** (texto obligatorio). La **foto de la actividad** solo se pide en el ATS.
 - Si no tiene el formato físico, elige **"Llenar en digital"**: llena el formulario en el celular y firma con el dedo (carácter de declaración jurada).
 - En el **ATS en papel** también debe escribir un **cuadro en letra clara** (actividad y pasos del trabajo con peligros, riesgos y medidas).
 - Pestaña **Mis envíos**: lista de lo enviado por fechas y descarga en PDF.
