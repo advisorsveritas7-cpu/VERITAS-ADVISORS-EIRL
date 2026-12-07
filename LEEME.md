@@ -124,3 +124,7 @@ echo 'sk-ant-...' > /opt/formatos-hse/.ia_key && chmod 600 /opt/formatos-hse/.ia
 cd /opt/formatos-hse && bash instalar-docker.sh 'ClaveDelPanel'
 ```
 Sin clave, los reportes salen de lo que escribe el capataz (cuadro del ATS y formatos digitales). Con clave, cada foto se lee al llegar y aparece como "IA – verificar" hasta que el encargado la revise.
+
+**Fotos en PDF para el OneDrive de ALFACO**
+- En *Fotos recibidas* y en *Reportes*, el botón **⬇ PDF** convierte las fotos del formato de ese envío en un PDF (una página A4 por hoja). Si el formato se llenó en digital, el PDF es el formato con sus datos y la firma.
+- En *Control del día*, **PDFs del día para OneDrive** (o **PDFs** en cada obra) descarga un ZIP con un PDF por envío, ordenado en carpetas `fecha/obra/formato`.

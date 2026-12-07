@@ -481,6 +481,44 @@ app.get('/api/admin/reporte.pdf', soloAdmin, (req, res) => {
   reportes.pdf(res, envios, { ...f, titulo: 'Reporte de formatos HSE', fotos: req.query.fotos !== '0', FOTOS_DIR });
 });
 
+// Fotos convertidas a PDF para subir al OneDrive de ALFACO
+function nombrePdf(e) { return `${e.fecha}_${slug(e.obra)}_${slug(e.formato)}_${e.id}.pdf`; }
+function rutasFotos(e, tipo) {
+  return e.fotos.filter((f) => tipo === 'todas' || f.tipo === tipo).map((f) => path.join(FOTOS_DIR, f.archivo)).filter((r) => fs.existsSync(r));
+}
+app.get('/api/admin/envio/:id/fotos.pdf', soloAdmin, (req, res) => {
+  const [e] = listarEnvios({ ids: [Number(req.params.id)] });
+  if (!e) return res.status(404).send('No existe');
+  const tipo = ['formato', 'actividad', 'todas'].includes(req.query.tipo) ? req.query.tipo : 'formato';
+  // Formato llenado en digital: el PDF es el formato con sus datos, firma y foto de la actividad
+  if (e.modo === 'digital') return reportes.pdf(res, [e], { sinPortada: true, fotos: true, FOTOS_DIR, titulo: e.formato, nombre: nombrePdf(e) });
+  let rutas = rutasFotos(e, tipo);
+  if (!rutas.length) rutas = rutasFotos(e, 'todas');
+  if (!rutas.length) return res.status(404).send('Este envío no tiene fotos');
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="${nombrePdf(e)}"`);
+  reportes.fotosPdf(res, rutas, `${e.formato} - ${e.obra} - ${e.fecha}`);
+});
+// ZIP del día con un PDF por envío (carpetas obra/formato), listo para arrastrar al OneDrive
+app.get('/api/admin/zip-pdf', soloAdmin, async (req, res) => {
+  const fecha = esFecha(req.query.fecha) ? req.query.fecha : hoyLima();
+  const envios = listarEnvios({ desde: fecha, hasta: fecha, obra: req.query.obra || null });
+  const conFotos = envios.filter((e) => e.fotos.length || e.modo === 'digital');
+  if (!conFotos.length) return res.status(404).send('No hay fotos para esa fecha');
+  res.attachment(`Formatos_HSE_PDF_${fecha}${req.query.obra ? '_' + slug(conFotos[0].obra) : ''}.zip`);
+  const zip = archiver('zip', { zlib: { level: 1 } });
+  zip.pipe(res);
+  for (const e of conFotos) {
+    let rutas = rutasFotos(e, 'formato');
+    if (!rutas.length) rutas = rutasFotos(e, 'todas');
+    try {
+      const buf = e.modo === 'digital' ? await reportes.envioPdfBuffer(e, FOTOS_DIR) : await reportes.fotosPdfBuffer(rutas, `${e.formato} - ${e.obra} - ${e.fecha}`);
+      zip.append(buf, { name: `${fecha}/${slug(e.obra)}/${slug(e.formato)}/${nombrePdf(e)}` });
+    } catch (err) { console.error(err); }
+  }
+  zip.finalize();
+});
+
 app.get('/panel', (req, res) => res.sendFile(path.join(__dirname, 'public', 'panel.html')));
 
 process.on('unhandledRejection', (e) => console.error('Error:', e));

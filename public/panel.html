@@ -102,11 +102,12 @@
       <input type="date" id="fecha">
       <button class="btn" id="recargar">Actualizar</button>
       <a class="btn pri" id="zipDia">Descargar ZIP del día</a>
+      <a class="btn pri" id="zipPdfDia" style="background:#b42318;border-color:#b42318">PDFs del día para OneDrive</a>
       <button class="btn" id="driveDia">Marcar todo como subido al Drive</button>
     </div>
     <div class="kpis" id="kpis"></div>
     <div class="card tabla" style="padding:0"><table id="matriz"></table></div>
-    <p class="muted">Haga clic en un número para ver esas fotos. "Avisar" abre WhatsApp con el mensaje de lo que falta, listo para enviar al capataz.</p>
+    <p class="muted">Haga clic en un número para ver esas fotos. "PDFs" descarga las fotos de los formatos convertidas a PDF (una por envío), listas para subir al OneDrive de ALFACO. "Avisar" abre WhatsApp con el mensaje de lo que falta, listo para enviar al capataz.</p>
   </section>
 
   <!-- FOTOS RECIBIDAS -->
@@ -197,6 +198,8 @@
     <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px">
       <button class="btn pri" id="mGuardar">Guardar como revisado</button>
       <button class="btn" id="mLeer">🤖 Leer foto con IA</button>
+      <a class="btn" id="mPdf" style="background:#b42318;border-color:#b42318;color:#fff">⬇ PDF del formato</a>
+      <a class="btn" id="mPdfTodo">⬇ PDF con todas las fotos</a>
       <button class="btn" id="mCerrar">Cerrar</button>
     </div>
     <p class="err" id="mErr"></p>
@@ -275,6 +278,7 @@ function fechaTxt(f) { const [a,m,d] = f.split('-'); return `${d}/${m}/${a}`; }
 function pintarDia() {
   const { obras, formatos, envios, fecha } = datos;
   $('zipDia').href = '/api/admin/zip?fecha=' + fecha;
+  $('zipPdfDia').href = '/api/admin/zip-pdf?fecha=' + fecha;
   const oblig = formatos.filter(f => f.obligatorio);
   const completas = obras.filter(o => !faltantes(o).length).length;
   const sinNada = obras.filter(o => !envios.some(e => e.obra_id === o.id)).length;
@@ -303,7 +307,7 @@ function pintarDia() {
     const avisar = falta.length ? (tel ? `<a class="btn wa peq" target="_blank" rel="noopener" href="https://wa.me/${tel}?text=${encodeURIComponent(texto)}">Avisar</a>` : `<button class="btn peq" data-copiar="${esc(texto)}">Copiar aviso</button>`) : '';
     const tieneFotos = envios.some(e => e.obra_id === o.id);
     h += `<td>${falta.length ? `<span class="estado no">Falta ${falta.length}</span>` : `<span class="estado ok">Completo</span>`}</td>
-      <td style="white-space:nowrap">${avisar} ${tieneFotos ? `<a class="btn peq" href="/api/admin/zip?fecha=${fecha}&obra=${o.id}">ZIP</a>` : ''}</td></tr>`;
+      <td style="white-space:nowrap">${avisar} ${tieneFotos ? `<a class="btn peq" href="/api/admin/zip?fecha=${fecha}&obra=${o.id}">ZIP</a> <a class="btn peq" href="/api/admin/zip-pdf?fecha=${fecha}&obra=${o.id}">PDFs</a>` : ''}</td></tr>`;
   });
   h += '</tbody>';
   if (!obras.length) h = '<tr><td style="padding:20px">Aún no hay obras. Regístrelas en la pestaña "Obras".</td></tr>';
@@ -346,6 +350,7 @@ function pintarEnvios() {
         <div style="margin-top:8px; display:flex; gap:6px; align-items:center">
           <label style="font-size:13px"><input type="checkbox" data-drive="${e.id}" ${e.en_drive ? 'checked' : ''}> Subido al Drive</label>
           <button class="btn peq pri" data-ver="${e.id}">Ver datos</button>
+          <a class="btn peq" style="background:#b42318;border-color:#b42318;color:#fff" href="/api/admin/envio/${e.id}/fotos.pdf">⬇ PDF</a>
           <button class="btn peq" data-borrar="${e.id}">Eliminar</button>
         </div></div>
       <div class="thumbs">${fotos.map(x => `<figure><img loading="lazy" src="/api/admin/foto/${x.id}" data-id="${x.id}" data-g="${fotos.map(y => y.id).join(',')}"><figcaption>${x.tipo === 'actividad' ? 'Actividad' : 'Formato'}</figcaption></figure>`).join('')}</div>
@@ -446,6 +451,8 @@ async function abrirDetalle(id, despues) {
   const grupo = (t, n) => { const l = e.fotos.filter(f => f.tipo === t); return l.length ? `<p class="muted"><b>${n}</b></p>` + l.map(f => `<img src="/api/admin/foto/${f.id}" data-id="${f.id}">`).join('') : ''; };
   $('mFotos').innerHTML = grupo('formato', 'Foto del formato') + grupo('actividad', 'Foto de la actividad') + firma;
   $('mFotos').querySelectorAll('img[data-id]').forEach(img => img.onclick = () => { const ids = e.fotos.map(f => f.id); abrirVisor(ids, ids.indexOf(Number(img.dataset.id))); });
+  $('mPdf').href = `/api/admin/envio/${e.id}/fotos.pdf?tipo=formato`;
+  $('mPdfTodo').href = `/api/admin/envio/${e.id}/fotos.pdf?tipo=todas`;
   $('mLeer').style.display = iaActiva && e.modo === 'foto' ? '' : 'none';
   $('mErr').textContent = '';
   $('modal').style.display = 'block';
@@ -503,7 +510,7 @@ async function cargarRep() {
       <td style="max-width:320px">${esc(e.actividad || '')}</td>
       <td style="max-width:260px" class="muted">${esc(String(e.resumen || '').slice(0, 120))}</td>
       <td>${e.revisado ? '<span class="tag rev">Revisado</span>' : /IA/.test(e.origen) ? '<span class="tag ia">IA – verificar</span>' : `<span class="muted">${esc(e.origen)}</span>`}</td>
-      <td><button class="btn peq pri" data-ver="${e.id}">Ver / editar</button></td></tr>`).join('') + '</tbody>';
+      <td style="white-space:nowrap"><button class="btn peq pri" data-ver="${e.id}">Ver / editar</button> <a class="btn peq" href="/api/admin/envio/${e.id}/fotos.pdf">PDF</a></td></tr>`).join('') + '</tbody>';
   $('tablaRep').querySelectorAll('[data-ver]').forEach(b => b.onclick = () => abrirDetalle(Number(b.dataset.ver), null));
 }
 

@@ -13,12 +13,21 @@ const fmtValor = (c, v) => (c.t === 'date' ? fechaTxt(v) : v);
 // ---------------- PDF ----------------
 function pdf(res, envios, op) {
   const doc = new PDFDocument({ size: 'A4', margin: 40, bufferPages: true, info: { Title: op.titulo } });
-  res.setHeader('Content-Type', 'application/pdf');
-  res.setHeader('Content-Disposition', `attachment; filename="Reporte_HSE_${op.desde}_al_${op.hasta}.pdf"`);
+  if (res.setHeader) {
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${op.nombre || `Reporte_HSE_${op.desde}_al_${op.hasta}.pdf`}"`);
+  }
   doc.pipe(res);
   const ancho = doc.page.width - 80;
 
-  // Portada y resumen de actividades
+  if (!op.sinPortada) portada(doc, envios, op, ancho);
+  envios.forEach((e, n) => paginaEnvio(doc, e, op, ancho, n === 0 && op.sinPortada));
+  pie(doc, ancho);
+  doc.end();
+  return doc;
+}
+
+function portada(doc, envios, op, ancho) {
   doc.rect(0, 0, doc.page.width, 90).fill(AZUL);
   doc.fill('#fff').font('Helvetica-Bold').fontSize(20).text(limpio(op.titulo), 40, 28);
   doc.font('Helvetica').fontSize(11).text(`Del ${fechaTxt(op.desde)} al ${fechaTxt(op.hasta)}   ·   Generado: ${new Date().toLocaleString('es-PE', { timeZone: 'America/Lima' })}`, 40, 56);
@@ -32,10 +41,10 @@ function pdf(res, envios, op) {
   tabla(doc, ['Fecha', 'Obra', 'Formato', 'Actividad realizada', 'Enviado por'], envios.map((e) => [
     fechaTxt(e.fecha) + '\n' + e.creado.slice(11, 16), e.obra, e.formato, e.actividad || '-', e.enviado_por || '-'
   ]), [62, 95, 80, 185, 93]);
+}
 
-  // Una página por envío
-  envios.forEach((e) => {
-    doc.addPage();
+function paginaEnvio(doc, e, op, ancho, primera) {
+    if (!primera) doc.addPage();
     doc.rect(40, 40, ancho, 46).fill(AZUL);
     doc.fill('#fff').font('Helvetica-Bold').fontSize(13).text(limpio(`${e.esq.titulo}`), 50, 47, { width: ancho - 20 });
     doc.font('Helvetica').fontSize(10).text(limpio(`${e.obra}  ·  ${fechaTxt(e.fecha)} ${e.creado.slice(11, 16)}  ·  Enviado por: ${e.enviado_por || '-'}`), 50, 67, { width: ancho - 20 });
@@ -48,9 +57,9 @@ function pdf(res, envios, op) {
     doc.fillColor('#000').moveDown(0.6);
     datosPDF(doc, e.esq, e.final);
     if (op.fotos) fotosPDF(doc, e, op.FOTOS_DIR);
-  });
+}
 
-  // Pie de página
+function pie(doc, ancho) {
   const r = doc.bufferedPageRange();
   for (let i = 0; i < r.count; i++) {
     doc.switchToPage(i);
@@ -58,7 +67,6 @@ function pdf(res, envios, op) {
     doc.font('Helvetica').fontSize(8).fillColor('#98a2b3')
       .text(`Formatos HSE · página ${i + 1} de ${r.count}`, 40, doc.page.height - 30, { width: ancho, align: 'right', lineBreak: false });
   }
-  doc.end();
 }
 
 function titulo(doc, t) {
@@ -221,4 +229,31 @@ async function excel(res, envios, f) {
   res.end();
 }
 
-module.exports = { pdf, excel };
+// PDF solo con las fotos (para subir al OneDrive / Drive): una página por foto, ajustada a A4
+function fotosPdf(destino, rutas, titulo) {
+  const doc = new PDFDocument({ autoFirstPage: false, margin: 0, info: { Title: titulo } });
+  doc.pipe(destino);
+  rutas.forEach((r) => {
+    let img;
+    try { img = doc.openImage(r); } catch { return; }
+    const apaisada = img.width > img.height;
+    doc.addPage({ size: 'A4', layout: apaisada ? 'landscape' : 'portrait', margin: 0 });
+    const m = 18;
+    doc.image(img, m, m, { fit: [doc.page.width - m * 2, doc.page.height - m * 2], align: 'center', valign: 'center' });
+  });
+  doc.end();
+  return doc;
+}
+function aBuffer(fn) {
+  return new Promise((resolve, reject) => {
+    const partes = [];
+    const { PassThrough } = require('stream');
+    const s = new PassThrough();
+    s.on('data', (c) => partes.push(c)); s.on('end', () => resolve(Buffer.concat(partes))); s.on('error', reject);
+    fn(s);
+  });
+}
+const fotosPdfBuffer = (rutas, titulo) => aBuffer((s) => fotosPdf(s, rutas, titulo));
+const envioPdfBuffer = (e, dir) => aBuffer((s) => pdf(s, [e], { sinPortada: true, fotos: true, FOTOS_DIR: dir, titulo: e.formato }));
+
+module.exports = { pdf, excel, fotosPdf, fotosPdfBuffer, envioPdfBuffer };
