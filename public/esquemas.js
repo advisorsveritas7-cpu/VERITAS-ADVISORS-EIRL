@@ -114,6 +114,22 @@
       ],
       filas: 'personal', resumen: 'descripcion'
     },
+    protocolo: {
+      titulo: 'Protocolo – Prueba de hermeticidad', codigo: '',
+      campos: [
+        { k: 'ubicacion', l: 'Ubicación', t: 'text' },
+        { k: 'prueba', l: 'Prueba', t: 'text' },
+        { k: 'presion_prueba', l: 'Presión de prueba (PSI)', t: 'text' },
+        { k: 'duracion', l: 'Tiempo de prueba (min)', t: 'text' },
+        { k: 'presion_final', l: 'Presión final (PSI)', t: 'text' },
+        { k: 'resultado', l: 'Resultado de la prueba', t: 'select', req: true, op: ['Aprobada', 'Observada', 'Desaprobada'] },
+        { k: 'responsable', l: 'Responsable de la prueba', t: 'text' },
+        { k: 'supervisor', l: 'Supervisor / testigo', t: 'text' }
+      ],
+      // En el celular la ubicación y la prueba se eligen aparte
+      formulario: ['presion_prueba', 'duracion', 'presion_final', 'resultado', 'responsable', 'supervisor'],
+      filas: null, resumen: 'ubicacion'
+    },
     generico: {
       titulo: 'Otro formato', codigo: '',
       campos: [
@@ -127,7 +143,9 @@
   };
 
   const NOMBRES = { ats: 'ATS', charla: 'Charla / capacitación', herramientas: 'Inspección de herramientas',
-    maquinas: 'Máquinas de poder', caliente: 'Trabajo en caliente', altura: 'Trabajo en altura', generico: 'Otro / genérico' };
+    maquinas: 'Máquinas de poder', caliente: 'Trabajo en caliente', altura: 'Trabajo en altura', protocolo: 'Protocolo (pruebas de hermeticidad)', generico: 'Otro / genérico' };
+  // Las 3 pruebas de hermeticidad de cada protocolo
+  const PRUEBAS = { 1: '1ª prueba – Tendido', 2: '2ª prueba – Levantamiento de puntos', 3: '3ª prueba – Mayólica instalada' };
 
   // Plantilla vacía (para la lectura con IA)
   function plantilla(esq) {
@@ -167,7 +185,7 @@
     return r;
   }
 
-  const api = { ESQUEMAS: E, NOMBRES, SINO, plantilla, validar, unir };
+  const api = { ESQUEMAS: E, NOMBRES, PRUEBAS, SINO, plantilla, validar, unir };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else raiz.HSE = api;
 })(typeof window !== 'undefined' ? window : globalThis);

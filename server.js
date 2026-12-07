@@ -75,12 +75,21 @@ columna('envios', 'lectura_estado', "TEXT DEFAULT ''");
 columna('envios', 'revisado', 'INTEGER DEFAULT 0');
 columna('fotos', 'tipo', "TEXT DEFAULT 'formato'");
 columna('envios', 'actividad', "TEXT DEFAULT ''");
+columna('envios', 'protocolo_id', 'INTEGER');
+columna('envios', 'prueba', 'INTEGER');
+db.exec(`CREATE TABLE IF NOT EXISTS protocolos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  obra_id INTEGER NOT NULL,
+  ubicacion TEXT NOT NULL,
+  creado TEXT NOT NULL,
+  activo INTEGER DEFAULT 1
+)`);
 
 if (db.prepare('SELECT COUNT(*) c FROM formatos').get().c === 0) {
   const ins = db.prepare('INSERT INTO formatos (nombre, obligatorio, orden, esquema) VALUES (?,?,?,?)');
   [
     ['ATS', 1, 'ats'], ['Charla diaria', 1, 'charla'], ['Uso de herramientas', 0, 'herramientas'],
-    ['Máquinas de poder', 0, 'maquinas'], ['Trabajo en caliente', 0, 'caliente'], ['Trabajo en altura', 0, 'altura'], ['Otros', 0, 'generico']
+    ['Máquinas de poder', 0, 'maquinas'], ['Trabajo en caliente', 0, 'caliente'], ['Trabajo en altura', 0, 'altura'], ['Protocolos', 0, 'protocolo'], ['Otros', 0, 'generico']
   ].forEach(([n, o, e], i) => ins.run(n, o, i, e));
 } else {
   const mapa = { 'ats': 'ats', 'charla diaria': 'charla', 'uso de herramientas': 'herramientas', 'máquinas de poder': 'maquinas', 'trabajo en caliente': 'caliente', 'trabajo en altura': 'altura' };
@@ -88,6 +97,10 @@ if (db.prepare('SELECT COUNT(*) c FROM formatos').get().c === 0) {
     const e = mapa[f.nombre.trim().toLowerCase()];
     if (e) db.prepare('UPDATE formatos SET esquema=? WHERE id=?').run(e, f.id);
   });
+  if (!db.prepare("SELECT 1 FROM formatos WHERE esquema='protocolo'").get()) {
+    const otros = db.prepare("SELECT orden FROM formatos WHERE esquema='generico' ORDER BY orden LIMIT 1").get();
+    db.prepare("INSERT INTO formatos (nombre, obligatorio, orden, esquema) VALUES ('Protocolos',0,?,'protocolo')").run(otros ? otros.orden - 0.25 : 99);
+  }
   if (!db.prepare("SELECT 1 FROM formatos WHERE esquema='altura'").get()) {
     const otros = db.prepare("SELECT orden FROM formatos WHERE esquema='generico' ORDER BY orden LIMIT 1").get();
     db.prepare("INSERT INTO formatos (nombre, obligatorio, orden, esquema) VALUES ('Trabajo en altura',0,?,'altura')").run(otros ? otros.orden - 0.5 : 99);
@@ -194,6 +207,15 @@ app.post('/api/obra/subir', soloObra, campos, (req, res) => {
   const esq = HSE.ESQUEMAS[formato.esquema] || HSE.ESQUEMAS.generico;
   const fForm = (req.files && req.files.fotosFormato) || [];
   const fAct = (req.files && req.files.fotosActividad) || [];
+  let protocoloId = null, prueba = null;
+  if (formato.esquema === 'protocolo') {
+    prueba = Number(req.body.prueba);
+    if (![1, 2, 3].includes(prueba)) return res.status(400).json({ error: 'Elija cuál prueba es (1ª, 2ª o 3ª)' });
+    const p = db.prepare('SELECT * FROM protocolos WHERE id=? AND obra_id=?').get(Number(req.body.protocoloId), req.obra.id);
+    if (!p) return res.status(400).json({ error: 'Elija la ubicación del protocolo' });
+    protocoloId = p.id;
+    if (!fForm.length) return res.status(400).json({ error: 'Falta la foto de la prueba' });
+  }
   if (modo === 'foto' && !fForm.length) return res.status(400).json({ error: 'Falta la foto del formato' });
   if (formato.esquema === 'ats' && !fAct.length) return res.status(400).json({ error: 'Falta la foto de la actividad' });
   if (!String(actividad).trim()) return res.status(400).json({ error: 'Escriba qué trabajo se hizo' });
@@ -203,6 +225,9 @@ app.post('/api/obra/subir', soloObra, campos, (req, res) => {
     const err = HSE.validar(esq, datos);
     if (err) return res.status(400).json({ error: err });
     if (!datos._firma) return res.status(400).json({ error: 'Falta la firma del responsable' });
+  } else if (formato.esquema === 'protocolo') {
+    const err = HSE.validar(esq, datos);
+    if (err) return res.status(400).json({ error: err });
   } else if (esq.cuadro) {
     const err = HSE.validar(esq, datos, esq.cuadro);
     if (err) return res.status(400).json({ error: err + ' (cuadro en letra clara)' });
@@ -214,9 +239,9 @@ app.post('/api/obra/subir', soloObra, campos, (req, res) => {
   fs.mkdirSync(carpeta, { recursive: true });
 
   const tx = db.transaction(() => {
-    const envio = db.prepare(`INSERT INTO envios (obra_id, formato_id, fecha, enviado_por, observacion, creado, modo, datos, actividad)
-      VALUES (?,?,?,?,?,?,?,?,?)`).run(req.obra.id, formato.id, f, String(enviadoPor).slice(0, 80), String(observacion).slice(0, 300),
-      ahoraLima(), modo, JSON.stringify(datos), String(actividad).slice(0, 600));
+    const envio = db.prepare(`INSERT INTO envios (obra_id, formato_id, fecha, enviado_por, observacion, creado, modo, datos, actividad, protocolo_id, prueba)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(req.obra.id, formato.id, f, String(enviadoPor).slice(0, 80), String(observacion).slice(0, 300),
+      ahoraLima(), modo, JSON.stringify(datos), String(actividad).slice(0, 600), protocoloId, prueba);
     const id = envio.lastInsertRowid;
     const insFoto = db.prepare('INSERT INTO fotos (envio_id, archivo, tipo) VALUES (?,?,?)');
     [['formato', fForm], ['actividad', fAct]].forEach(([tipo, lista]) => lista.forEach((file, i) => {
@@ -228,7 +253,7 @@ app.post('/api/obra/subir', soloObra, campos, (req, res) => {
     return id;
   });
   const id = tx();
-  if (modo === 'foto') setImmediate(() => leerConIA(id).catch(() => {}));
+  if (modo === 'foto' && formato.esquema !== 'protocolo') setImmediate(() => leerConIA(id).catch(() => {}));
   res.json({ ok: true, envioId: id, fotos: fForm.length + fAct.length });
 });
 
@@ -252,8 +277,8 @@ app.get('/api/obra/reporte.pdf', soloObra, (req, res) => {
 
 // ---------- Datos y lectura con IA ----------
 function listarEnvios({ desde, hasta, obra, formato, ids }) {
-  let sql = `SELECT e.*, o.nombre obra, fo.nombre formato, fo.esquema FROM envios e
-    JOIN obras o ON o.id=e.obra_id JOIN formatos fo ON fo.id=e.formato_id WHERE 1=1`;
+  let sql = `SELECT e.*, o.nombre obra, fo.nombre formato, fo.esquema, pr.ubicacion FROM envios e
+    JOIN obras o ON o.id=e.obra_id JOIN formatos fo ON fo.id=e.formato_id LEFT JOIN protocolos pr ON pr.id=e.protocolo_id WHERE 1=1`;
   const p = [];
   if (ids) { sql += ` AND e.id IN (${ids.map(() => '?').join(',')})`; p.push(...ids); }
   if (desde) { sql += ' AND e.fecha>=?'; p.push(desde); }
@@ -269,6 +294,7 @@ function listarEnvios({ desde, hasta, obra, formato, ids }) {
     const final = e.revisado || e.modo === 'digital' ? datos : HSE.unir(lectura, datos);
     const origen = e.revisado ? 'Revisado por el encargado' : e.modo === 'digital' ? 'Formato digital' :
       (Object.keys(lectura).length ? 'Foto + lectura IA (verificar)' : (Object.keys(datos).length ? 'Foto + cuadro del capataz' : 'Solo foto'));
+    if (e.esquema === 'protocolo') { final.ubicacion = e.ubicacion || ''; final.prueba = HSE.PRUEBAS[e.prueba] || ''; }
     return { ...e, datosObj: datos, lecturaObj: lectura, final, origen, esq: HSE.ESQUEMAS[e.esquema] || HSE.ESQUEMAS.generico, fotos: fotosDe.all(e.id) };
   });
 }
@@ -446,7 +472,9 @@ app.get('/api/admin/envios', soloAdmin, (req, res) => {
 app.get('/api/admin/envio/:id', soloAdmin, (req, res) => {
   const [e] = listarEnvios({ ids: [Number(req.params.id)] });
   if (!e) return res.status(404).json({ error: 'No existe' });
+  const prot = e.protocolo_id ? db.prepare('SELECT ubicacion FROM protocolos WHERE id=?').get(e.protocolo_id) : null;
   res.json({ id: e.id, fecha: e.fecha, hora: e.creado.slice(11, 16), obra: e.obra, formato: e.formato, esquema: e.esquema, modo: e.modo,
+    protocolo: prot ? `${prot.ubicacion} · ${HSE.PRUEBAS[e.prueba] || ''}` : '',
     actividad: e.actividad, observacion: e.observacion, enviado_por: e.enviado_por, origen: e.origen, revisado: e.revisado,
     lectura_estado: e.lectura_estado, final: e.final, fotos: e.fotos.map((f) => ({ id: f.id, tipo: f.tipo })) });
 });
@@ -517,6 +545,49 @@ app.get('/api/admin/zip-pdf', soloAdmin, async (req, res) => {
     } catch (err) { console.error(err); }
   }
   zip.finalize();
+});
+
+// ---------- Protocolos (3 pruebas de hermeticidad por ubicación) ----------
+function estadoProtocolos(filtro) {
+  let sql = `SELECT p.*, o.nombre obra FROM protocolos p JOIN obras o ON o.id=p.obra_id WHERE p.activo=1`;
+  const args = [];
+  if (filtro.obra) { sql += ' AND p.obra_id=?'; args.push(Number(filtro.obra)); }
+  sql += ' ORDER BY o.nombre, p.ubicacion';
+  const pruebas = db.prepare(`SELECT e.id, e.prueba, e.fecha, e.creado, e.datos, e.enviado_por,
+      (SELECT COUNT(*) FROM fotos f WHERE f.envio_id=e.id) nfotos
+    FROM envios e WHERE e.protocolo_id=? ORDER BY e.creado`);
+  return db.prepare(sql).all(...args).map((p) => {
+    const est = {};
+    pruebas.all(p.id).forEach((e) => {
+      let d = {};
+      try { d = JSON.parse(e.datos || '{}'); } catch {}
+      est[e.prueba] = { envio: e.id, fecha: e.fecha, hora: e.creado.slice(11, 16), resultado: d.resultado || '', por: e.enviado_por, fotos: e.nfotos,
+        presion: d.presion_prueba || '', intentos: ((est[e.prueba] || {}).intentos || 0) + 1 };
+    });
+    const aprobadas = [1, 2, 3].filter((n) => est[n] && est[n].resultado === 'Aprobada').length;
+    return { id: p.id, obra_id: p.obra_id, obra: p.obra, ubicacion: p.ubicacion, pruebas: est, aprobadas, porcentaje: Math.round((aprobadas * 100) / 3) };
+  });
+}
+app.get('/api/obra/protocolos', soloObra, (req, res) => res.json(estadoProtocolos({ obra: req.obra.id })));
+app.post('/api/obra/protocolos', soloObra, (req, res) => {
+  const ubic = String((req.body || {}).ubicacion || '').trim().replace(/\s+/g, ' ').slice(0, 120);
+  if (!ubic) return res.status(400).json({ error: 'Escriba la ubicación (torre, piso, departamento)' });
+  const existe = db.prepare('SELECT id FROM protocolos WHERE obra_id=? AND activo=1 AND lower(ubicacion)=lower(?)').get(req.obra.id, ubic);
+  if (existe) return res.json({ id: existe.id, existia: true });
+  const r = db.prepare('INSERT INTO protocolos (obra_id, ubicacion, creado) VALUES (?,?,?)').run(req.obra.id, ubic, ahoraLima());
+  res.json({ id: r.lastInsertRowid });
+});
+app.get('/api/admin/protocolos', soloAdmin, (req, res) => res.json(estadoProtocolos({ obra: req.query.obra })));
+app.post('/api/admin/protocolo/:id', soloAdmin, (req, res) => {
+  const { ubicacion, activo } = req.body || {};
+  if (typeof ubicacion === 'string' && ubicacion.trim()) db.prepare('UPDATE protocolos SET ubicacion=? WHERE id=?').run(ubicacion.trim().slice(0, 120), Number(req.params.id));
+  if (activo === 0 || activo === false) db.prepare('UPDATE protocolos SET activo=0 WHERE id=?').run(Number(req.params.id));
+  res.json({ ok: true });
+});
+app.get('/api/admin/protocolos.xlsx', soloAdmin, async (req, res) => {
+  const lista = estadoProtocolos({ obra: req.query.obra });
+  if (!lista.length) return res.status(404).send('No hay protocolos');
+  try { await reportes.excelProtocolos(res, lista); } catch (e) { console.error(e); if (!res.headersSent) res.status(500).send('Error al generar el Excel'); }
 });
 
 app.get('/panel', (req, res) => res.sendFile(path.join(__dirname, 'public', 'panel.html')));

@@ -60,6 +60,16 @@
   .hint { font-size:13px; color:#667; margin:6px 0 0; }
   .aviso { background:#fdf6e3; border:1px solid #f1d9a6; color:#7a5312; border-radius:10px; padding:10px 12px; font-size:13px; margin-bottom:12px; }
   .oculto { display:none !important; }
+  .prot { display:flex; align-items:center; gap:10px; width:100%; text-align:left; border:2px solid var(--borde); background:#fff; border-radius:10px; padding:10px 12px; font:inherit; margin-bottom:8px; }
+  .prot.sel { border-color:var(--azul2); background:#eaf3fb; }
+  .prot b { flex:1; font-size:15px; }
+  .barra-av { width:90px; height:8px; background:#e5e7eb; border-radius:6px; overflow:hidden; flex-shrink:0; }
+  .barra-av i { display:block; height:100%; background:var(--verde); }
+  .pct { font-size:13px; font-weight:700; width:40px; text-align:right; flex-shrink:0; }
+  .prueba { border:2px solid var(--borde); background:#fff; border-radius:10px; padding:12px; font:inherit; text-align:left; margin-bottom:8px; width:100%; }
+  .prueba b { display:block; } .prueba span { font-size:12px; color:#667; }
+  .prueba.sel { border-color:var(--azul2); background:#eaf3fb; }
+  .prueba.ok span { color:var(--verde); font-weight:600; } .prueba.obs span { color:var(--ambar); font-weight:600; }
   #firma { width:100%; height:140px; border:1px dashed #98a2b3; border-radius:10px; background:#fff; display:block; }
   .item { border-bottom:1px solid #eef0f3; padding:10px 0; font-size:14px; }
   .item b { font-size:15px; }
@@ -126,14 +136,26 @@
       </div>
     </div>
 
+    <!-- Protocolos: ubicación y prueba -->
+    <div class="card oculto" id="cProtocolo">
+      <p class="tit">2. Ubicación del protocolo <span class="req">*</span></p>
+      <div id="protLista"></div>
+      <div style="display:flex; gap:8px; margin-top:4px">
+        <input id="protNueva" placeholder="Nueva: Ej. Torre 5 – Piso 2 – Dpto 201">
+        <button class="btn" id="protAgregar" style="margin:0; width:auto; padding:12px 14px">Agregar</button>
+      </div>
+      <p class="tit" style="margin-top:16px">3. ¿Qué prueba es? <span class="req">*</span></p>
+      <div id="protPruebas"></div>
+    </div>
+
     <!-- Foto del formato (modo papel) -->
     <div class="card oculto" id="cFotoFormato">
-      <p class="tit">3. Foto del formato <span class="req">*</span></p>
+      <p class="tit" id="titFotoFormato">3. Foto del formato <span class="req">*</span></p>
       <div class="camara">
         <label>📷 Cámara<input id="fCam" type="file" accept="image/*" capture="environment"></label>
         <label>🖼️ Galería<input id="fGal" type="file" accept="image/*" multiple></label>
       </div>
-      <p class="hint">Foto completa, derecha y legible, con las firmas visibles. Puede agregar varias hojas.</p>
+      <p class="hint" id="hintFotoFormato">Foto completa, derecha y legible, con las firmas visibles. Puede agregar varias hojas.</p>
       <div class="fotos" id="fotosFormato"></div>
     </div>
 
@@ -182,6 +204,7 @@
       </div>
       <button class="btn claro" id="mPdf">⬇️ Descargar PDF de mis envíos</button>
     </div>
+    <div class="card oculto" id="mProt"></div>
     <div class="card" id="mLista"></div>
   </section>
 </main>
@@ -198,6 +221,8 @@ const store = {
 };
 let config = null, token = store.get('hse_token'), obraNombre = store.get('hse_obra_nombre');
 let formatoSel = null, modo = null, form = null, firma = null, enviados = {};
+let protocolos = [], protSel = null, pruebaSel = null;
+const esProtocolo = () => (fmtSel() || {}).esquema === 'protocolo';
 const fotos = { formato: [], actividad: [] };
 
 function msg(el, texto, tipo) { el.textContent = texto; el.className = 'msg ' + (tipo || ''); }
@@ -277,8 +302,10 @@ function pintarFormatos() {
     return `<button class="${cls}" data-id="${f.id}"><b>${esc(f.nombre)}</b><span>${est}</span></button>`;
   }).join('');
   document.querySelectorAll('.fmt').forEach((b) => b.onclick = () => {
-    formatoSel = Number(b.dataset.id); modo = null; pintarFormatos(); pintarPasos();
-    $('cModo').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    formatoSel = Number(b.dataset.id); modo = null; protSel = null; pruebaSel = null; pintarFormatos();
+    if (esProtocolo()) { modo = 'foto'; cargarProtocolos(); }
+    pintarPasos();
+    $(esProtocolo() ? 'cProtocolo' : 'cModo').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 }
 
@@ -287,10 +314,14 @@ document.querySelectorAll('.modo').forEach((b) => b.onclick = () => { modo = b.d
 function claveBorrador() { return `hse_borrador_${formatoSel}_${modo}`; }
 function pintarPasos() {
   const hay = !!formatoSel;
-  $('cModo').classList.toggle('oculto', !hay);
+  const prot = hay && esProtocolo();
+  $('cModo').classList.toggle('oculto', !hay || prot);
+  $('cProtocolo').classList.toggle('oculto', !prot);
+  $('titFotoFormato').innerHTML = prot ? '4. Foto de la prueba <span class="req">*</span>' : '3. Foto del formato <span class="req">*</span>';
+  $('hintFotoFormato').textContent = prot ? 'Foto del manómetro / de la prueba realizada, que se vea la lectura. Puede agregar varias.' : 'Foto completa, derecha y legible, con las firmas visibles. Puede agregar varias hojas.';
   document.querySelectorAll('.modo').forEach((b) => b.classList.toggle('sel', b.dataset.m === modo));
   const esq = esqSel();
-  const conCuadro = modo === 'digital' || (modo === 'foto' && esq.cuadro);
+  const conCuadro = modo === 'digital' || (modo === 'foto' && (esq.cuadro || prot));
   $('cFotoFormato').classList.toggle('oculto', modo !== 'foto');
   $('cCuadro').classList.toggle('oculto', !conCuadro);
   $('cFinal').classList.toggle('oculto', !modo);
@@ -299,14 +330,14 @@ function pintarPasos() {
   const pideAct = (fmtSel() || {}).esquema === 'ats';
   $('bFotoAct').classList.toggle('oculto', !pideAct);
   if (!pideAct && fotos.actividad.length) { fotos.actividad.forEach((f) => URL.revokeObjectURL(f.url)); fotos.actividad = []; pintarFotos('actividad'); }
-  $('cuadroAviso').classList.toggle('oculto', modo !== 'foto');
+  $('cuadroAviso').classList.toggle('oculto', modo !== 'foto' || prot);
   form = null;
   if (conCuadro) {
-    $('cuadroTit').textContent = modo === 'digital' ? `${modo === 'foto' ? '4' : '3'}. ${esq.titulo}` : '4. Cuadro del ATS en letra clara';
+    $('cuadroTit').textContent = prot ? '5. Datos de la prueba' : modo === 'digital' ? `3. ${esq.titulo}` : '4. Cuadro del ATS en letra clara';
     let borrador = {};
     try { borrador = JSON.parse(store.get(claveBorrador()) || '{}'); } catch {}
     form = Formulario.crear($('formulario'), esq, borrador, {
-      solo: modo === 'foto' ? esq.cuadro : null, hoy: $('fecha').value,
+      solo: prot ? esq.formulario : modo === 'foto' ? esq.cuadro : (esq.formulario || null), hoy: $('fecha').value,
       onChange: (d) => store.set(claveBorrador(), JSON.stringify(d))
     });
     if (modo === 'digital' && !firma) firma = Formulario.firma($('firma'));
@@ -358,11 +389,15 @@ $('enviar').onclick = async () => {
   const esq = esqSel();
   const error = (t, foco) => { msg($('msgEnvio'), t, 'err'); if (foco) foco.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
   if (!quien) return error('Escriba quién envía (arriba).', $('quien'));
-  if (modo === 'foto' && !fotos.formato.length) return error('Falta la foto del formato.', $('cFotoFormato'));
+  if (esProtocolo()) {
+    if (!protSel) return error('Elija o agregue la ubicación del protocolo.', $('cProtocolo'));
+    if (!pruebaSel) return error('Elija cuál prueba es (1ª, 2ª o 3ª).', $('protPruebas'));
+  }
+  if (modo === 'foto' && !fotos.formato.length) return error(esProtocolo() ? 'Falta la foto de la prueba.' : 'Falta la foto del formato.', $('cFotoFormato'));
   let datos = {};
   if (form) {
     datos = form.leer();
-    const err = HSE.validar(esq, datos, modo === 'foto' ? esq.cuadro : null);
+    const err = HSE.validar(esq, datos, esProtocolo() ? esq.formulario : modo === 'foto' ? esq.cuadro : null);
     if (err) return error(err + '.', $('cCuadro'));
     if (modo === 'digital') {
       if (firma.vacia()) return error('Falta la firma del responsable.', $('cFirma'));
@@ -380,6 +415,7 @@ $('enviar').onclick = async () => {
   fd.append('actividad', $('actividad').value.trim());
   fd.append('modo', modo);
   fd.append('datos', JSON.stringify(datos));
+  if (esProtocolo()) { fd.append('protocoloId', protSel); fd.append('prueba', pruebaSel); }
   fotos.formato.forEach((f, i) => fd.append('fotosFormato', f.blob, `formato${i + 1}.jpg`));
   fotos.actividad.forEach((f, i) => fd.append('fotosActividad', f.blob, `actividad${i + 1}.jpg`));
   $('enviar').disabled = true; $('enviar').textContent = 'Enviando…';
@@ -389,7 +425,7 @@ $('enviar').onclick = async () => {
     store.del(claveBorrador());
     ['formato', 'actividad'].forEach((t) => { fotos[t].forEach((f) => URL.revokeObjectURL(f.url)); fotos[t] = []; pintarFotos(t); });
     $('obs').value = ''; $('actividad').value = '';
-    formatoSel = null; modo = null; pintarPasos();
+    formatoSel = null; modo = null; protSel = null; pruebaSel = null; pintarPasos();
     await cargarAvance();
     msg($('msgEnvio'), '', '');
     alert(`✅ ${nombre} enviado correctamente.`);
@@ -397,6 +433,43 @@ $('enviar').onclick = async () => {
   } catch (e) {
     error('❌ No se pudo enviar: ' + e.message + '. Revise la señal e intente de nuevo; lo llenado sigue aquí.');
   } finally { $('enviar').disabled = false; $('enviar').textContent = 'Enviar'; }
+};
+
+// ---------- PROTOCOLOS ----------
+const fechaCorta = (f) => f ? f.slice(8) + '/' + f.slice(5, 7) : '';
+async function cargarProtocolos() {
+  try { protocolos = await api('/api/obra/protocolos'); } catch { protocolos = []; }
+  pintarProtocolos();
+}
+function barra(p) { return `<span class="barra-av"><i style="width:${p.porcentaje}%"></i></span><span class="pct">${p.porcentaje}%</span>`; }
+function pintarProtocolos() {
+  $('protLista').innerHTML = protocolos.length ? protocolos.map((p) => `<button class="prot ${protSel === p.id ? 'sel' : ''}" data-id="${p.id}"><b>${esc(p.ubicacion)}</b>${barra(p)}</button>`).join('')
+    : '<p class="hint" style="margin:0 0 8px">Aún no hay ubicaciones. Escriba la primera abajo y toque Agregar.</p>';
+  $('protLista').querySelectorAll('.prot').forEach((b) => b.onclick = () => { protSel = Number(b.dataset.id); pruebaSel = null; pintarProtocolos(); actividadSugerida(); });
+  const p = protocolos.find((x) => x.id === protSel);
+  $('protPruebas').innerHTML = !p ? '<p class="hint" style="margin:0">Primero elija la ubicación.</p>' : [1, 2, 3].map((n) => {
+    const e = p.pruebas[n];
+    const est = !e ? 'Pendiente' : e.resultado === 'Aprobada' ? `✓ Aprobada el ${fechaCorta(e.fecha)}` : `${e.resultado || 'Enviada'} el ${fechaCorta(e.fecha)} – puede repetirla`;
+    const cls = ['prueba', pruebaSel === n ? 'sel' : '', e ? (e.resultado === 'Aprobada' ? 'ok' : 'obs') : ''].join(' ');
+    return `<button class="${cls}" data-n="${n}"><b>${esc(HSE.PRUEBAS[n])}</b><span>${esc(est)}</span></button>`;
+  }).join('');
+  $('protPruebas').querySelectorAll('.prueba').forEach((b) => b.onclick = () => { pruebaSel = Number(b.dataset.n); pintarProtocolos(); actividadSugerida(); });
+}
+function actividadSugerida() {
+  const p = protocolos.find((x) => x.id === protSel);
+  if (!p || !pruebaSel) return;
+  const t = $('actividad');
+  if (!t.value.trim() || t.dataset.auto === '1') { t.value = `${pruebaSel}ª prueba de hermeticidad (${HSE.PRUEBAS[pruebaSel].split(' – ')[1].toLowerCase()}) en ${p.ubicacion}`; t.dataset.auto = '1'; }
+}
+$('actividad').addEventListener('input', () => { $('actividad').dataset.auto = '0'; });
+$('protAgregar').onclick = async () => {
+  const u = $('protNueva').value.trim();
+  if (!u) { $('protNueva').focus(); return; }
+  try {
+    const r = await api('/api/obra/protocolos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ubicacion: u }) });
+    $('protNueva').value = ''; protSel = r.id; pruebaSel = null;
+    await cargarProtocolos();
+  } catch (e) { alert(e.message); }
 };
 
 // ---------- MIS ENVÍOS ----------
@@ -415,6 +488,11 @@ async function cargarMis() {
     });
     $('mLista').innerHTML = h;
   } catch (e) { $('mLista').innerHTML = `<p class="hint">${esc(e.message)}</p>`; }
+  try {
+    const ps = await api('/api/obra/protocolos');
+    $('mProt').classList.toggle('oculto', !ps.length);
+    $('mProt').innerHTML = '<p class="tit">Avance de protocolos (pruebas de hermeticidad)</p>' + ps.map((p) => `<div class="prot" style="border-width:1px"><b>${esc(p.ubicacion)}<br><span class="hint" style="font-weight:400">${[1, 2, 3].map((n) => (p.pruebas[n] && p.pruebas[n].resultado === 'Aprobada' ? '✓' : '○') + ' ' + n + 'ª').join('  ')}</span></b>${barra(p)}</div>`).join('');
+  } catch {}
 }
 $('mPdf').onclick = () => {
   window.open(`/api/obra/reporte.pdf?desde=${$('mDesde').value}&hasta=${$('mHasta').value}&t=${encodeURIComponent(token)}`, '_blank');

@@ -48,6 +48,9 @@
   .thumbs { display:flex; gap:6px; flex-wrap:wrap; }
   .thumbs figure { margin:0; text-align:center; font-size:11px; color:var(--suave); }
   .actv { margin-top:6px; background:#f2f9f5; border-left:3px solid var(--verde); padding:6px 8px; border-radius:4px; font-size:13px; }
+  .av { display:flex; align-items:center; gap:8px; } .av span { flex:1; height:10px; background:#e5e7eb; border-radius:6px; overflow:hidden; min-width:90px; } .av i { display:block; height:100%; background:var(--verde); }
+  .pb { display:inline-block; border-radius:8px; padding:4px 8px; font-size:12px; font-weight:600; cursor:pointer; border:0; font-family:inherit; }
+  .pb.ok { background:var(--verdeC); color:var(--verde); } .pb.obs { background:var(--ambarC); color:var(--ambar); } .pb.mal { background:var(--rojoC); color:var(--rojo); } .pb.pend { background:#f2f4f7; color:#98a2b3; cursor:default; }
   .tag { display:inline-block; font-size:11px; font-weight:700; padding:2px 8px; border-radius:20px; margin-left:4px; vertical-align:middle; }
   .tag.dig { background:#eaf3fb; color:var(--azul2); } .tag.rev { background:var(--verdeC); color:var(--verde); } .tag.ia { background:var(--ambarC); color:var(--ambar); }
   #modal { position:fixed; inset:0; background:rgba(15,25,40,.55); display:none; z-index:40; overflow:auto; padding:30px 16px; }
@@ -90,6 +93,7 @@
     <button data-v="hist">Historial</button>
     <button data-v="obras">Obras</button>
     <button data-v="formatos">Formatos</button>
+    <button data-v="protocolos">Protocolos</button>
     <button data-v="reportes">Reportes</button>
   </nav>
   <div class="der"><button id="salir">Salir</button></div>
@@ -165,6 +169,18 @@
     </div>
     <div class="card tabla" style="padding:0"><table id="tablaFmt"></table></div>
   </section>
+  <!-- PROTOCOLOS -->
+  <section id="v-protocolos" class="oculto">
+    <div class="barra">
+      <h2>Protocolos – pruebas de hermeticidad</h2>
+      <select id="pObra"><option value="">Todas las obras</option></select>
+      <a class="btn pri" id="pXls" style="background:#1f7a46;border-color:#1f7a46">⬇ Excel de protocolos</a>
+    </div>
+    <div class="kpis" id="pKpis"></div>
+    <div class="card tabla" style="padding:0"><table id="tablaProt"></table></div>
+    <p class="muted">Cada ubicación pasa 3 pruebas: 1ª en el tendido, 2ª en el levantamiento de puntos y 3ª con la mayólica instalada. El avance cuenta solo las pruebas <b>aprobadas</b>. Clic en una prueba para ver sus fotos y datos.</p>
+  </section>
+
   <!-- REPORTES -->
   <section id="v-reportes" class="oculto">
     <div class="barra"><h2>Reportes</h2></div>
@@ -236,13 +252,14 @@ $('salir').onclick = async () => { await fetch('/api/admin/logout', { method:'PO
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => ver(b.dataset.v));
 function ver(v) {
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('act', b.dataset.v === v));
-  ['hoy','envios','hist','obras','formatos','reportes'].forEach(x => $('v-' + x).classList.toggle('oculto', x !== v));
+  ['hoy','envios','hist','obras','formatos','protocolos','reportes'].forEach(x => $('v-' + x).classList.toggle('oculto', x !== v));
   if (v === 'hoy') cargarDia();
   if (v === 'envios') { $('fechaE').value = $('fecha').value; cargarDia().then(pintarEnvios); }
   if (v === 'hist') cargarHist();
   if (v === 'obras') cargarObras();
   if (v === 'formatos') cargarFormatos();
   if (v === 'reportes') iniciarReportes();
+  if (v === 'protocolos') iniciarProtocolos();
 }
 
 async function arrancar() {
@@ -442,7 +459,7 @@ async function abrirDetalle(id, despues) {
   const e = await api('/api/admin/envio/' + id);
   detalle = e;
   const esq = HSE.ESQUEMAS[e.esquema] || HSE.ESQUEMAS.generico;
-  $('mTit').textContent = `${e.formato} · ${e.obra}`;
+  $('mTit').textContent = `${e.formato} · ${e.obra}` + (e.protocolo ? ` · ${e.protocolo}` : '');
   $('mMeta').textContent = `${fechaTxt(e.fecha)} ${e.hora} h · Enviado por ${e.enviado_por || '—'} · ${e.origen}` + (e.lectura_estado && e.lectura_estado !== 'ok' ? ` · Lectura IA: ${e.lectura_estado}` : '');
   $('mAct').textContent = '🛠 ' + (e.actividad || 'Sin actividad registrada');
   $('mActEdit').value = e.actividad || '';
@@ -466,6 +483,7 @@ $('mGuardar').onclick = async () => {
     if (datos) { await cargarDia(); }
     cerrarDetalle();
     if (!$('v-reportes').classList.contains('oculto')) cargarRep();
+    if (!$('v-protocolos').classList.contains('oculto')) cargarProt();
   } catch (e) { $('mErr').textContent = e.message; }
 };
 $('mLeer').onclick = async () => {
@@ -478,6 +496,51 @@ $('mLeer').onclick = async () => {
   finally { $('mLeer').disabled = false; $('mLeer').textContent = '🤖 Leer foto con IA'; }
 };
 function fechaTxt(f) { return f ? f.split('-').reverse().join('/') : ''; }
+
+
+// ---------- PROTOCOLOS ----------
+let protIniciado = false;
+async function iniciarProtocolos() {
+  if (!protIniciado) {
+    const obras = await api('/api/admin/obras');
+    $('pObra').innerHTML = '<option value="">Todas las obras</option>' + obras.filter(o => o.activa).map(o => `<option value="${o.id}">${esc(o.nombre)}</option>`).join('');
+    $('pObra').onchange = cargarProt;
+    protIniciado = true;
+  }
+  cargarProt();
+}
+async function cargarProt() {
+  const obra = $('pObra').value;
+  $('pXls').href = '/api/admin/protocolos.xlsx' + (obra ? '?obra=' + obra : '');
+  const lista = await api('/api/admin/protocolos' + (obra ? '?obra=' + obra : ''));
+  const completos = lista.filter(p => p.porcentaje === 100).length;
+  const prom = lista.length ? Math.round(lista.reduce((a, p) => a + p.porcentaje, 0) / lista.length) : 0;
+  const obs = lista.filter(p => [1,2,3].some(n => p.pruebas[n] && p.pruebas[n].resultado && p.pruebas[n].resultado !== 'Aprobada')).length;
+  $('pKpis').innerHTML = `
+    <div class="kpi"><span>Ubicaciones con protocolo</span><b>${lista.length}</b></div>
+    <div class="kpi"><span>Completas (3 de 3 aprobadas)</span><b style="color:var(--verde)">${completos}</b></div>
+    <div class="kpi"><span>Avance promedio</span><b>${prom}%</b></div>
+    <div class="kpi"><span>Con pruebas observadas o desaprobadas</span><b style="color:${obs ? 'var(--ambar)' : 'inherit'}">${obs}</b></div>`;
+  if (!lista.length) { $('tablaProt').innerHTML = '<tr><td style="padding:16px" class="muted">Todavía no hay protocolos. Se crean desde el celular, en el formato "Protocolos".</td></tr>'; return; }
+  const celda = (e) => {
+    if (!e) return '<span class="pb pend">Pendiente</span>';
+    const cls = e.resultado === 'Aprobada' ? 'ok' : e.resultado === 'Desaprobada' ? 'mal' : 'obs';
+    return `<button class="pb ${cls}" data-env="${e.envio}" title="${esc(e.por || '')}">${esc(e.resultado || 'Enviada')} · ${fechaTxt(e.fecha).slice(0, 5)}${e.intentos > 1 ? ` (${e.intentos} intentos)` : ''}</button>`;
+  };
+  $('tablaProt').innerHTML = `<thead><tr><th>Obra</th><th>Ubicación</th><th>${esc(HSE.PRUEBAS[1])}</th><th>${esc(HSE.PRUEBAS[2])}</th><th>${esc(HSE.PRUEBAS[3])}</th><th style="width:200px">Avance</th><th></th></tr></thead><tbody>` +
+    lista.map(p => `<tr><td>${esc(p.obra)}</td><td><b>${esc(p.ubicacion)}</b></td>${[1,2,3].map(n => `<td>${celda(p.pruebas[n])}</td>`).join('')}
+      <td><div class="av"><span><i style="width:${p.porcentaje}%"></i></span><b>${p.porcentaje}%</b></div></td>
+      <td style="white-space:nowrap"><button class="btn peq" data-ren="${p.id}" data-u="${esc(p.ubicacion)}">Renombrar</button> <button class="btn peq" data-baja="${p.id}">Quitar</button></td></tr>`).join('') + '</tbody>';
+  $('tablaProt').querySelectorAll('[data-env]').forEach(b => b.onclick = () => abrirDetalle(Number(b.dataset.env), null));
+  $('tablaProt').querySelectorAll('[data-ren]').forEach(b => b.onclick = async () => {
+    const u = prompt('Nuevo nombre de la ubicación:', b.dataset.u); if (!u) return;
+    await api('/api/admin/protocolo/' + b.dataset.ren, { json: { ubicacion: u } }); cargarProt();
+  });
+  $('tablaProt').querySelectorAll('[data-baja]').forEach(b => b.onclick = async () => {
+    if (!confirm('¿Quitar esta ubicación de la lista de protocolos? Sus envíos y fotos se conservan.')) return;
+    await api('/api/admin/protocolo/' + b.dataset.baja, { json: { activo: 0 } }); cargarProt();
+  });
+}
 
 // ---------- REPORTES ----------
 let repIniciado = false;

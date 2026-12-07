@@ -256,4 +256,34 @@ function aBuffer(fn) {
 const fotosPdfBuffer = (rutas, titulo) => aBuffer((s) => fotosPdf(s, rutas, titulo));
 const envioPdfBuffer = (e, dir) => aBuffer((s) => pdf(s, [e], { sinPortada: true, fotos: true, FOTOS_DIR: dir, titulo: e.formato }));
 
-module.exports = { pdf, excel, fotosPdf, fotosPdfBuffer, envioPdfBuffer };
+async function excelProtocolos(res, lista) {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Protocolos');
+  const cols = [{ header: 'Obra', key: 'obra', width: 26 }, { header: 'Ubicación', key: 'ubic', width: 30 }];
+  [1, 2, 3].forEach((n) => cols.push(
+    { header: HSE.PRUEBAS[n], key: `r${n}`, width: 22 }, { header: `Fecha ${n}ª`, key: `f${n}`, width: 12 }, { header: `Presión ${n}ª (PSI)`, key: `p${n}`, width: 12 }));
+  cols.push({ header: 'Pruebas aprobadas', key: 'ap', width: 12 }, { header: 'Avance %', key: 'pct', width: 10 });
+  ws.columns = cols;
+  ws.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+  ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F3D5E' } };
+  ws.getRow(1).alignment = { wrapText: true, vertical: 'middle' };
+  ws.views = [{ state: 'frozen', ySplit: 1 }];
+  lista.forEach((p) => {
+    const f = { obra: p.obra, ubic: p.ubicacion, ap: `${p.aprobadas} de 3`, pct: p.porcentaje / 100 };
+    [1, 2, 3].forEach((n) => { const e = p.pruebas[n]; f[`r${n}`] = e ? e.resultado || 'Enviada' : 'Pendiente'; f[`f${n}`] = e ? fechaTxt(e.fecha) : ''; f[`p${n}`] = e ? e.presion : ''; });
+    const r = ws.addRow(f);
+    r.getCell('pct').numFmt = '0%';
+    [1, 2, 3].forEach((n) => {
+      const c = r.getCell(`r${n}`);
+      const color = c.value === 'Aprobada' ? 'FFE6F5EC' : c.value === 'Pendiente' ? 'FFF2F4F7' : 'FFFDECEA';
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: color } };
+    });
+  });
+  ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: cols.length } };
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', 'attachment; filename="Protocolos_hermeticidad.xlsx"');
+  await wb.xlsx.write(res);
+  res.end();
+}
+
+module.exports = { excelProtocolos, pdf, excel, fotosPdf, fotosPdfBuffer, envioPdfBuffer };

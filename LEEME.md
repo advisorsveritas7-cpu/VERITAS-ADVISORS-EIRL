@@ -128,3 +128,8 @@ Sin clave, los reportes salen de lo que escribe el capataz (cuadro del ATS y for
 **Fotos en PDF para el OneDrive de ALFACO**
 - En *Fotos recibidas* y en *Reportes*, el botón **⬇ PDF** convierte las fotos del formato de ese envío en un PDF (una página A4 por hoja). Si el formato se llenó en digital, el PDF es el formato con sus datos y la firma.
 - En *Control del día*, **PDFs del día para OneDrive** (o **PDFs** en cada obra) descarga un ZIP con un PDF por envío, ordenado en carpetas `fecha/obra/formato`.
+
+**Protocolos (pruebas de hermeticidad)**
+- Formato "Protocolos" en el celular: el capataz elige o agrega la **ubicación** (torre, piso, departamento), elige la prueba (**1ª tendido**, **2ª levantamiento de puntos**, **3ª mayólica instalada**), sube la **foto de la prueba** (obligatoria) y registra presión, tiempo y **resultado** (Aprobada / Observada / Desaprobada).
+- Avance por ubicación en **porcentaje**: cada prueba aprobada suma 33 % (3 aprobadas = 100 %). Una prueba observada se puede repetir.
+- Panel → pestaña **Protocolos**: cuadro por obra y ubicación con el estado de las 3 pruebas, avance, y **Excel de protocolos**.
