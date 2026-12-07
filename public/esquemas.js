@@ -40,7 +40,7 @@
         personal(false)
       ],
       // Lo que el capataz escribe en letra clara cuando envía la foto del ATS en papel
-      cuadro: ['actividad', 'area', 'direccion', 'supervisor', 'pasos'],
+      cuadro: ['actividad', 'area', 'direccion', 'supervisor'],
       filas: 'pasos', resumen: 'actividad'
     },
     charla: {
